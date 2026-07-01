@@ -118,10 +118,10 @@
           <el-input v-model="eventForm.eventDescription" />
         </el-form-item>
         <el-form-item label="扣款" prop="fee">
-          <el-input-number v-model="eventForm.fee" :min="0" :precision="2" controls-position="right" style="width:160px" :disabled="eventForm.id === 0" />
+          <el-input-number v-model="eventForm.fee" :min="0" :precision="2" controls-position="right" style="width:160px" />
         </el-form-item>
         <el-form-item label="审批人" prop="checkMan">
-          <el-input v-model="eventForm.checkMan" :disabled="eventForm.id === 0" />
+          <el-input v-model="eventForm.checkMan" />
         </el-form-item>
       </el-form>
       <template #footer>
