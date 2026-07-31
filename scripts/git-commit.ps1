@@ -95,15 +95,15 @@ function Save-CommitCache {
     param(
         [string]$Subject,
         [string]$CommitHash = "",
-        [string]$TargetRemote = "",
+        [string[]]$PendingRemotes = @(),
         [string]$State = "committed"
     )
     $cache = @{
-        subject      = $Subject
-        commitHash   = $CommitHash
-        targetRemote = $TargetRemote
-        state        = $State
-        savedAt      = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+        subject        = $Subject
+        commitHash     = $CommitHash
+        pendingRemotes = @($PendingRemotes)
+        state          = $State
+        savedAt        = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
     }
     $cache | ConvertTo-Json | Set-Content -Path $CacheFile -Encoding UTF8
     Write-Step "已缓存提交状态: $CacheFile" "INFO"
@@ -135,13 +135,14 @@ $StateNames = @{
 
 # ================================================================
 #  推送流程（独立函数，供正常流程与缓存恢复共用）
+#  策略：逐个推送所有远程；失败的保留在缓存中，下次运行自动重试
 # ================================================================
 function Invoke-PushFlow {
-    param([string]$InitialRemote = "")
+    param([string[]]$InitialRemotes = @())
 
     # 检查是否有远程仓库
-    $remotes = git remote
-    if (-not $remotes) {
+    $allRemotes = @(git remote)
+    if ($allRemotes.Count -eq 0) {
         Write-Step "未配置远程仓库，跳过推送" "INFO"
         return
     }
@@ -159,70 +160,56 @@ function Invoke-PushFlow {
 
     $currentBranch = git branch --show-current
 
-    # 显示远程列表让用户选择（默认第一个或 InitialRemote）
-    Write-Host "  可用远程仓库:" -ForegroundColor White
-    $remoteArr = @($remotes)
-    $defaultIdx = 1
-    for ($i = 0; $i -lt $remoteArr.Count; $i++) {
-        $url = (git remote get-url $remoteArr[$i])
-        if ($InitialRemote -and $remoteArr[$i] -eq $InitialRemote) { $defaultIdx = $i + 1 }
-        $tag = if ($i + 1 -eq $defaultIdx) { " (默认)" } else { "" }
-        Write-Host ("    [{0}] {1} → {2}{3}" -f ($i + 1), $remoteArr[$i], $url, $tag) -ForegroundColor Gray
-    }
-    $remoteChoice = Read-Host "  选择推送目标 (1-$($remoteArr.Count)，回车默认 $defaultIdx)"
-    $remoteIdx = $defaultIdx
-    if ($remoteChoice -and [int]::TryParse($remoteChoice, [ref]$remoteIdx) -and $remoteIdx -ge 1 -and $remoteIdx -le $remoteArr.Count) {
-        # 有效输入
+    # 确定待推送远程列表：
+    #  - 有缓存（上次失败的重试项）→ 只推这些
+    #  - 无缓存 → 推送全部远程
+    $targets = if ($InitialRemotes.Count -gt 0) {
+        @($InitialRemotes | Where-Object { $_ -in $allRemotes })
     } else {
-        $remoteIdx = $defaultIdx
+        $allRemotes
     }
-    $targetRemote = $remoteArr[$remoteIdx - 1]
 
-    # 推送并失败降级
-    $pushOk = $false
+    if ($targets.Count -eq 0) {
+        Write-Step "没有需要推送的远程" "WARN"
+        return
+    }
+
+    # 显示待推送远程列表
+    Write-Host "  待推送远程仓库:" -ForegroundColor White
+    foreach ($r in $targets) {
+        $url = (git remote get-url $r)
+        Write-Host "    $r → $url" -ForegroundColor Gray
+    }
+    Write-Host ""
+
+    # 逐个推送所有远程，失败的不中断，继续尝试其他远程
     $failedRemotes = @()
-    while (-not $pushOk) {
+    foreach ($targetRemote in $targets) {
         Write-Step "正在推送到 $targetRemote ..." "INFO"
         git push $targetRemote $currentBranch
         if ($LASTEXITCODE -eq 0) {
-            $pushOk = $true
             Write-Step "推送成功 → $targetRemote" "OK"
-            Clear-CommitCache
-            break
-        }
-
-        Write-Step "推送到 $targetRemote 失败" "WARN"
-        $failedRemotes += $targetRemote
-        Save-CommitCache -Subject $subject -CommitHash $commitHash -TargetRemote $targetRemote -State "committed"
-
-        # 找出尚未尝试的远程作为备用
-        $backupRemotes = @($remoteArr | Where-Object { $_ -notin $failedRemotes })
-        if ($backupRemotes.Count -eq 0) {
-            Write-Step "所有远程均推送失败，请稍后手动执行:" "ERROR"
-            Write-Host "    git push $targetRemote $currentBranch" -ForegroundColor DarkGray
-            exit 1
-        }
-
-        $backupChoice = Read-Host "  是否尝试备用远程? (y=试 $($backupRemotes[0]) / n=放弃)"
-        if ($backupChoice -match '^[yY]') {
-            # 让用户从备用列表中选择
-            Write-Host "  备用远程:" -ForegroundColor White
-            for ($i = 0; $i -lt $backupRemotes.Count; $i++) {
-                Write-Host ("    [{0}] {1}" -f ($i + 1), $backupRemotes[$i]) -ForegroundColor Gray
-            }
-            $bkChoice = Read-Host "  选择备用远程 (1-$($backupRemotes.Count)，回车默认 1)"
-            $bkIdx = 1
-            if ($bkChoice -and [int]::TryParse($bkChoice, [ref]$bkIdx) -and $bkIdx -ge 1 -and $bkIdx -le $backupRemotes.Count) {
-                # 有效输入
-            } else {
-                $bkIdx = 1
-            }
-            $targetRemote = $backupRemotes[$bkIdx - 1]
         } else {
-            Write-Step "用户放弃推送，可稍后手动执行 git push" "WARN"
-            Save-CommitCache -Subject $subject -CommitHash $commitHash -TargetRemote $targetRemote -State "committed"
-            exit 0
+            Write-Step "推送到 $targetRemote 失败" "WARN"
+            $failedRemotes += $targetRemote
         }
+    }
+
+    if ($failedRemotes.Count -eq 0) {
+        # 全部推送成功 → 清除缓存
+        Write-Step "全部远程推送成功！" "OK"
+        Clear-CommitCache
+    } else {
+        # 有失败 → 写入缓存，下次运行自动重试
+        Write-Step "$($failedRemotes.Count) 个远程推送失败: $($failedRemotes -join ', ')" "WARN"
+        Write-Host ""
+        Write-Host "  推送失败的远程已记录到缓存，再次执行本脚本将自动重试。" -ForegroundColor Yellow
+        Write-Host "  也可手动执行:" -ForegroundColor Gray
+        foreach ($r in $failedRemotes) {
+            Write-Host "    git push $r $currentBranch" -ForegroundColor DarkGray
+        }
+        Save-CommitCache -Subject $subject -CommitHash $commitHash -PendingRemotes $failedRemotes
+        exit 1
     }
 }
 
@@ -263,7 +250,11 @@ if ($cache) {
     $stateName = if ($StateNames[$cache.state]) { $StateNames[$cache.state] } else { $cache.state }
     Write-Host "  [提交消息] $($cache.subject)" -ForegroundColor Yellow
     if ($cache.commitHash) { Write-Host "  [commit]    $($cache.commitHash)" -ForegroundColor Gray }
-    if ($cache.targetRemote) { Write-Host "  [目标远程]  $($cache.targetRemote)" -ForegroundColor Gray }
+    # 兼容旧版缓存字段 targetRemote，新版为 pendingRemotes
+    $pendingList = if ($cache.pendingRemotes) { @($cache.pendingRemotes) } elseif ($cache.targetRemote) { @($cache.targetRemote) } else { @() }
+    if ($pendingList.Count -gt 0) {
+        Write-Host "  [待推远程]  $($pendingList -join ', ')" -ForegroundColor Gray
+    }
     Write-Host "  [状态]      $stateName" -ForegroundColor Gray
     Write-Host "  [缓存时间]  $($cache.savedAt)" -ForegroundColor Gray
     Write-Host ""
@@ -292,10 +283,11 @@ if ($cache) {
     Write-Host ""
 }
 
-# 缓存恢复模式：直接进入推送流程
+# 缓存恢复模式：直接进入推送流程（重试 pendingRemotes）
 if ($resumePush) {
     $subject = $resumeSubject
-    Invoke-PushFlow -InitialRemote $cache.targetRemote
+    $commitHash = $cache.commitHash
+    Invoke-PushFlow -InitialRemotes $pendingList
     Write-Host ""
     Write-Host "================================================================" -ForegroundColor Green
     Write-Host "  提交完成！" -ForegroundColor Green
