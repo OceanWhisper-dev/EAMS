@@ -44,6 +44,8 @@ public class OperationLogMiddleware
     public async Task InvokeAsync(HttpContext context)
     {
         var path = context.Request.Path.Value?.ToLower() ?? "";
+        var method = context.Request.Method;
+        var isWriteOperation = method is "POST" or "PUT" or "DELETE" or "PATCH";
 
         if (ShouldSkipLogging(path))
         {
@@ -52,6 +54,19 @@ public class OperationLogMiddleware
         }
 
         var startTime = DateTime.UtcNow;
+
+        // GET 请求：直接透传，不缓冲响应体（节省内存）
+        if (!isWriteOperation)
+        {
+            await _next(context);
+            if (context.Response.StatusCode >= 200 && context.Response.StatusCode < 300)
+            {
+                await LogOperationAsync(context, path, startTime);
+            }
+            return;
+        }
+
+        // 写入操作（POST/PUT/DELETE/PATCH）：缓冲响应体以处理二进制/超限情形
         var originalBodyStream = context.Response.Body;
         var bodyExceededLimit = false;
 
@@ -64,7 +79,6 @@ public class OperationLogMiddleware
         }
         finally
         {
-            // 在 _next 之后检查 ContentType，此时响应头已正确设置
             var contentType = context.Response.ContentType ?? "";
             var isBinaryResponse = contentType.StartsWith("application/octet-stream")
                 || contentType.StartsWith("image/")
@@ -74,7 +88,6 @@ public class OperationLogMiddleware
 
             if (isBinaryResponse)
             {
-                // 二进制响应：恢复原始流并记录日志
                 context.Response.Body = originalBodyStream;
                 await responseBody.CopyToAsync(originalBodyStream);
             }

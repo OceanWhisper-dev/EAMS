@@ -21,3 +21,12 @@ public class DashboardOptions : IDashboardSettings
     /// <summary>仪表盘最近操作日志显示条数</summary>
     public int RecentLogLimit { get; set; } = 10;
 }
+
+/// <summary>JWT 认证配置</summary>
+public class JwtSettings
+{
+    public string SecretKey { get; set; } = string.Empty;
+    public string Issuer { get; set; } = "EAMS2026";
+    public string Audience { get; set; } = "EAMS2026";
+    public int ExpirationMinutes { get; set; } = 480;
+}

@@ -1,11 +1,11 @@
-<#
+﻿<#
 .SYNOPSIS
     部署 lxc132 (192.168.101.32) — Nginx 前端
 .DESCRIPTION
     备份当前前端文件 → 部署新版本 → 重载 Nginx → 验证。
     每个 LXC 独立脚本，支持独立密码。
 .PARAMETER PublishDir
-    发布包目录，默认 publish/v0.4.260618
+    发布包目录，默认 publish/v0.4.2026.0630
 .PARAMETER Host
     目标服务器 IP，默认 192.168.101.32
 .PARAMETER WebPath
@@ -20,11 +20,11 @@
     .\scripts\deploy-lxc132.ps1
 .NOTES
     依赖 PuTTY (plink.exe + pscp.exe)，脚本会自动下载。
-    回滚：将备份目录 /var/backups/eams/web_YYYYMMDD_HHMMSS/ 复制回 /var/www/eams/web/。
+    回滚：将备份目录 /var/backups/eams/web_YYYYMMDD-HHMM/ 复制回 /var/www/eams/web/。
 #>
 
 param(
-    [string]$PublishDir = "publish/v0.4.2026.0625f",
+    [string]$PublishDir = "publish/v0.4.2026.0630",
     [string]$Hostname = "192.168.101.32",
     [string]$WebPath = "/var/www/eams/web",
     [int]$NginxPort = 8266,
@@ -117,8 +117,8 @@ if ($testStr -match "^OK$") {
 } elseif ($testStr -match "host key is not cached") {
     Write-Step "主机密钥未缓存，正在自动接受..." "WARN"
     $hostKey = $null
-    if ($testStr -match "ssh-\S+\s+\d+\s+(SHA256:\S+)") { $hostKey = "ssh-ed25519 255 " + $Matches[1] }
-    elseif ($testStr -match "SHA256:\S+") { $hostKey = "ssh-ed25519 255 " + $Matches[0] }
+    if ($testStr -match "ssh-\S+\s+\d+\s+(SHA256:\S+)") { $hostKey = $Matches[1] }
+    elseif ($testStr -match "SHA256:\S+") { $hostKey = $Matches[0] }
     elseif ($testStr -match "(ssh-\S+\s+\d+\s+\S+)") { $hostKey = $Matches[1] }
     if ($hostKey) {
         Write-Step "密钥指纹: $hostKey" "INFO"
@@ -133,19 +133,26 @@ if ($testStr -match "^OK$") {
     Write-Step "连接失败" "ERROR"; Write-Host "plink 输出: $test" -ForegroundColor Red; exit 1
 }
 
-# ── 步骤 1：备份当前版本 ──
+# ── 步骤 1：备份当前版本 + 创建部署目录（合并为一次 SSH） ──
 $backupSuffix = (Get-Date -Format "yyyyMMdd_HHmmss")
 $backupDir = "$($Config.BackupRoot)/web_$backupSuffix"
 
-Write-Step "步骤 1/4：备份当前前端文件 → $backupDir" "HEADER"
-Invoke-Ssh "if [ -d $WebPath ]; then mkdir -p $($Config.BackupRoot) && cp -r $WebPath $backupDir && echo 'BACKUP_OK'; else echo 'NO_EXIST'; fi" | ForEach-Object {
-    if ($_ -match "BACKUP_OK") { Write-Step "备份完成" "OK" }
-    elseif ($_ -match "NO_EXIST") { Write-Step "远程目录不存在，跳过备份" "WARN" }
-}
+Write-Step "步骤 1/4：备份当前前端文件 + 准备目录" "HEADER"
+$setupResult = Invoke-Ssh @"
+mkdir -p $($Config.BackupRoot)
+if [ -d $WebPath ]; then
+  cp -r $WebPath $backupDir && echo 'BACKUP_OK'
+else
+  echo 'NO_EXIST'
+fi
+mkdir -p $WebPath && echo 'DIR_OK'
+"@
+$setupLines = $setupResult -join "`n"
+if ($setupLines -match "BACKUP_OK") { Write-Step "备份完成 → $backupDir" "OK" }
+elseif ($setupLines -match "NO_EXIST") { Write-Step "远程目录不存在，跳过备份" "WARN" }
 
-# ── 步骤 2：创建目录并传输文件 ──
+# ── 步骤 2：传输前端文件 ──
 Write-Step "步骤 2/4：传输前端文件" "HEADER"
-Invoke-Ssh "mkdir -p $WebPath" | Out-Null
 Invoke-Scp -Recurse "$PublishDir/web/*" "$WebPath/"
 if ($LASTEXITCODE -ne 0) { Write-Step "传输失败" "ERROR"; exit 1 }
 Write-Step "文件传输完成" "OK"
@@ -219,27 +226,42 @@ if ($nginxDir -eq "sites") {
 }
 Remove-Item $confTemp -Force
 
-$nginxTest = Invoke-Ssh "nginx -t 2>&1"
-if ($nginxTest -match "test is successful") {
-    Invoke-Ssh "systemctl reload nginx || systemctl restart nginx" | Out-Null
+# nginx -t 测试 + reload 合并为一次 SSH
+Write-Step "正在测试并重载 Nginx..." "INFO"
+$nginxResult = Invoke-Ssh "nginx -t 2>&1 && systemctl reload nginx && echo 'RELOAD_OK' || (echo 'CONFIG_FAIL' && cat /dev/null)"
+if ($nginxResult -match "RELOAD_OK") {
     Write-Step "Nginx 配置完成并已重载" "OK"
 } else {
     Write-Step "Nginx 配置测试失败：" "ERROR"
-    Write-Step $nginxTest "ERROR"
+    Write-Step ($nginxResult -replace 'RELOAD_OK','' -replace 'CONFIG_FAIL','' -replace '\r?\n?$','') "ERROR"
     exit 1
 }
 
 # ── 步骤 4：验证 ──
 if (-not $SkipVerify) {
     Write-Step "步骤 4/4：验证" "HEADER"
-    Start-Sleep -Seconds 2
-    $nginxStatus = Invoke-Ssh "systemctl is-active nginx"
-    if ($nginxStatus -eq "active") {
-        Write-Step "  Nginx 运行中" "OK"
-        $portCheck = Invoke-Ssh "ss -tlnp | grep ':${NginxPort}' || echo 'NOT_FOUND'"
-        if ($portCheck -ne "NOT_FOUND") { Write-Step "  端口 ${NginxPort} 已监听" "OK" }
-        else { Write-Step "  端口 ${NginxPort} 未监听" "WARN" }
-    } else { Write-Step "  Nginx 异常: $nginxStatus" "ERROR" }
+    # 合并验证 + 重试循环（替代硬 sleep，最多等待 6 秒）
+    $maxRetries = 6
+    $verified = $false
+    for ($i = 1; $i -le $maxRetries; $i++) {
+        # 一次 SSH 完成两项检查：Nginx 进程 + 端口监听
+        $checkResult = Invoke-Ssh "if pgrep nginx >/dev/null 2>&1; then echo 'NGINX_ACTIVE'; ss -tlnp 2>/dev/null | grep -q ':${NginxPort} ' && echo 'PORT_OK' || echo 'PORT_PENDING'; else echo 'NGINX_PENDING'; fi"
+        $checkLines = $checkResult -join "`n"
+
+        $nginxOk = $checkLines -match "NGINX_ACTIVE"
+        $portOk  = $checkLines -match "PORT_OK"
+
+        if ($nginxOk -and $portOk) {
+            Write-Step "  Nginx 运行中" "OK"
+            Write-Step "  端口 ${NginxPort} 已监听" "OK"
+            $verified = $true
+            break
+        }
+        if ($i -lt $maxRetries) { Start-Sleep -Milliseconds 1000 }
+    }
+    if (-not $verified) {
+        Write-Step "  验证超时 — 请手动检查" "WARN"
+    }
 }
 
 # ── 完成 ──

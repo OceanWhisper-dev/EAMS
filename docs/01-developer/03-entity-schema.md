@@ -1,0 +1,195 @@
+# 数据库实体定义
+
+> 属于：01-developer | 类型：version-locked | 文档版本：v0.5.2026.0730
+
+---
+
+## 1. 系统管理表
+
+### departments（部门）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| name | VARCHAR(100) NOT NULL | 部门名称 |
+| code | VARCHAR(50) | 部门编码 |
+| parent_id | BIGINT → departments.id | 上级部门 |
+| sort_order | INT DEFAULT 0 | 排序号 |
+| is_deleted | BOOLEAN DEFAULT FALSE | 软删除标记 |
+| created_at | TIMESTAMP | 创建时间 |
+| updated_at | TIMESTAMP | 更新时间 |
+
+### employees（员工档案）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| employee_no | VARCHAR(50) | 工号 |
+| name | VARCHAR(100) NOT NULL | 姓名 |
+| gender | VARCHAR(10) | 性别 |
+| phone | VARCHAR(20) | 电话 |
+| email | VARCHAR(100) | 邮箱 |
+| department_id | BIGINT → departments.id | 所属部门 |
+| position | VARCHAR(100) | 职位 |
+| hire_date | DATE | 入职日期 |
+| is_deleted | BOOLEAN DEFAULT FALSE | 软删除标记 |
+
+### users（系统用户）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| username | VARCHAR(100) NOT NULL UNIQUE | 用户名 |
+| password_hash | VARCHAR(200) NOT NULL | BCrypt 密码哈希 |
+| employee_id | BIGINT → employees.id | 关联员工 |
+| status | VARCHAR(20) DEFAULT 'active' | 状态 |
+| force_change_password | BOOLEAN DEFAULT FALSE | 强制修改密码 |
+| is_deleted | BOOLEAN DEFAULT FALSE | 软删除标记 |
+
+### roles（角色）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| name | VARCHAR(100) NOT NULL | 角色名称 |
+| code | VARCHAR(50) NOT NULL UNIQUE | 角色编码 |
+| is_deleted | BOOLEAN DEFAULT FALSE | 软删除标记 |
+
+### permissions（权限）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| name | VARCHAR(100) NOT NULL | 权限名称 |
+| code | VARCHAR(100) NOT NULL | 权限编码 |
+| type | VARCHAR(20) | 类型（menu/button/api） |
+| parent_id | BIGINT → permissions.id | 父权限 |
+| path | VARCHAR(200) | 前端路由路径 |
+| icon | VARCHAR(100) | 图标 |
+| sort_order | INT | 排序号 |
+
+### role_permissions（角色-权限关联）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| role_id | BIGINT → roles.id | 角色 ID |
+| permission_id | BIGINT → permissions.id | 权限 ID |
+
+### user_roles（用户-角色关联）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| user_id | BIGINT → users.id | 用户 ID |
+| role_id | BIGINT → roles.id | 角色 ID |
+
+### dict_types（字典类型）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| name | VARCHAR(100) | 类型名称 |
+| code | VARCHAR(50) UNIQUE | 类型编码 |
+| status | VARCHAR(20) | 状态 |
+
+### dict_items（字典项）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| dict_type_id | BIGINT → dict_types.id | 字典类型 |
+| label | VARCHAR(100) | 显示标签 |
+| value | VARCHAR(100) | 值 |
+| sort_order | INT | 排序号 |
+| status | VARCHAR(20) | 状态 |
+
+### messages（站内消息）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| sender_id | BIGINT → users.id | 发送者 |
+| receiver_id | BIGINT → employees.id | 接收者 |
+| subject | VARCHAR(200) | 主题 |
+| body | TEXT | 内容 |
+| is_read | BOOLEAN DEFAULT FALSE | 是否已读 |
+| parent_id | BIGINT → messages.id | 回复父消息 |
+
+### operation_logs（操作日志）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| user_id | BIGINT | 操作人 ID |
+| username | VARCHAR(100) | 操作人用户名 |
+| ip_address | VARCHAR(50) | IP 地址 |
+| module | VARCHAR(100) | 操作模块 |
+| action | VARCHAR(100) | 操作类型 |
+| detail | TEXT | 操作详情 |
+| created_at | TIMESTAMP | 操作时间 |
+
+### data_permission_rules（数据权限规则）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| role_id | BIGINT → roles.id | 角色 |
+| data_scope | VARCHAR(50) | 数据范围（all/department/self） |
+| department_ids | BIGINT[] | 可见部门列表 |
+
+## 2. 考勤管理表
+
+| 表名 | 说明 |
+|------|------|
+| attendance_day_type | 考勤日类型 |
+| attendance_employee | 考勤员工配置 |
+| attendance_employee_ref_scheme_class | 员工-排班关联 |
+| attendance_event_declared | 考勤事件声明 |
+| attendance_fee_calculator | 费用计算规则 |
+| attendance_holiday | 节假日 |
+| attendance_plan_ref_class | 排班计划关联 |
+| attendance_plan_time | 计划标准时间 |
+| attendance_record | 打卡记录 |
+| attendance_report | 考勤报表 |
+| attendance_scheme_class | 排班类别 |
+
+## 3. ERP 辅助表
+
+### erp_vouch_modify_logs（单据修改日志）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| vouch_type | VARCHAR(50) | 单据类型（order/dispatch） |
+| vouch_id | INT | 单据 ID |
+| vouch_code | VARCHAR(100) | 单据编号 |
+| field_name | VARCHAR(100) | 修改字段 |
+| old_value | TEXT | 原值 |
+| new_value | TEXT | 新值 |
+| operator_id | BIGINT | 操作人 |
+| operator_name | VARCHAR(100) | 操作人名称 |
+| operate_at | TIMESTAMP | 操作时间 |
+| status | VARCHAR(20) | 状态 |
+| error_msg | TEXT | 错误信息 |
+
+### ERP 报表相关表（`erp_rpt_*` 前缀）
+
+| 表名 | 说明 |
+|------|------|
+| erp_rpt_category | 报表分类 |
+| erp_rpt_report | 报表定义 |
+| erp_rpt_field | 报表字段 |
+| erp_rpt_filter | 报表筛选条件 |
+| erp_rpt_sort | 报表排序 |
+| erp_rpt_chart | 报表图表配置 |
+| erp_rpt_permission | 报表权限 |
+| erp_rpt_field_permission | 字段级权限 |
+| erp_rpt_bookmark | 报表书签 |
+| erp_rpt_execution_log | 报表执行日志 |
+| erp_rpt_datasource | 数据源配置 |
+| erp_rpt_salesperson_map | 业务员映射 |
+| erp_rpt_pivot_view | 透视表视图 |
+| erp_rpt_pivot_view_share | 透视表分享 |
+| erp_rpt_table_view | 表格视图 |
+| erp_rpt_table_view_share | 表格视图分享 |
+| erp_settings_datasource | ERP 数据源设置 |
+| erp_settings_salesperson | ERP 业务员映射设置 |

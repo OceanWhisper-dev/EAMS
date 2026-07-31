@@ -1,4 +1,4 @@
-import request from '@/utils/request'
+import { api } from '@/utils/request'
 
 /* ---- 系统管理模块类型定义 ---- */
 
@@ -73,106 +73,106 @@ export function downloadBlob(data: Blob, fileName: string) {
 }
 
 export const messageApi = {
-  getReceived: (page = 1, pageSize = 20) => request.get('/message/received', { params: { page, pageSize } }),
-  getSent: (page = 1, pageSize = 20) => request.get('/message/sent', { params: { page, pageSize } }),
-  getUnreadCount: () => request.get('/message/unread-count'),
-  getById: (id: number) => request.get(`/message/${id}`),
-  getConversation: (id: number) => request.get(`/message/${id}/conversation`),
-  send: (data: MessageSendData) => request.post('/message', data),
-  reply: (id: number, content: string) => request.post(`/message/${id}/reply`, { content }),
-  markAsRead: (id: number) => request.put(`/message/${id}/read`),
-  markAllAsRead: () => request.put('/message/read-all'),
-  delete: (id: number) => request.delete(`/message/${id}`)
+  getReceived: (page = 1, pageSize = 20) => api.get('/message/received', { params: { page, pageSize } }),
+  getSent: (page = 1, pageSize = 20) => api.get('/message/sent', { params: { page, pageSize } }),
+  getUnreadCount: () => api.get('/message/unread-count'),
+  getById: (id: number) => api.get(`/message/${id}`),
+  getConversation: (id: number) => api.get(`/message/${id}/conversation`),
+  send: (data: MessageSendData) => api.post('/message', data),
+  reply: (id: number, content: string) => api.post(`/message/${id}/reply`, { content }),
+  markAsRead: (id: number) => api.put(`/message/${id}/read`),
+  markAllAsRead: () => api.put('/message/read-all'),
+  delete: (id: number) => api.delete(`/message/${id}`)
 }
 
 export const importExportApi = {
-  exportData: (module: string) => request.get(`/import-export/export/${module}`, { responseType: 'blob' }),
-  downloadTemplate: (module: string) => request.get(`/import-export/template/${module}`, { responseType: 'blob' }),
+  exportData: (module: string) => api.get(`/import-export/export/${module}`, { responseType: 'blob' }),
+  downloadTemplate: (module: string) => api.get(`/import-export/template/${module}`, { responseType: 'blob' }),
   importData: (module: string, file: File, overwrite = false) => {
     const formData = new FormData()
     formData.append('file', file)
-    return request.post(`/import-export/import/${module}${overwrite ? '?overwrite=true' : ''}`, formData)
+    return api.post(`/import-export/import/${module}${overwrite ? '?overwrite=true' : ''}`, formData)
   }
 }
 
 export const printApi = {
-  print: (module: string) => request.get(`/print/${module}`, { responseType: 'blob' })
+  print: (module: string) => api.get(`/print/${module}`, { responseType: 'blob' })
 }
 
 export const departmentApi = {
-  getTree: () => request.get('/department/tree'),
-  getById: (id: number) => request.get(`/department/${id}`),
-  create: (data: DepartmentData) => request.post('/department', data),
-  update: (data: DepartmentData) => request.put('/department', data),
-  delete: (id: number) => request.delete(`/department/${id}`)
+  getTree: () => api.get('/department/tree'),
+  getById: (id: number) => api.get(`/department/${id}`),
+  create: (data: DepartmentData) => api.post('/department', data),
+  update: (data: DepartmentData) => api.put('/department', data),
+  delete: (id: number) => api.delete(`/department/${id}`)
 }
 
 export const employeeApi = {
-  getAll: () => request.get('/employee'),
-  getById: (id: number) => request.get(`/employee/${id}`),
-  getByDepartmentId: (deptId: number) => request.get(`/employee/by-department/${deptId}`),
-  create: (data: EmployeeData) => request.post('/employee', data),
-  update: (data: EmployeeData) => request.put('/employee', data),
-  delete: (id: number) => request.delete(`/employee/${id}`),
-  getDeleted: () => request.get('/employee/deleted'),
-  hardDelete: (id: number) => request.delete(`/employee/${id}/hard`)
+  getAll: () => api.get('/employee'),
+  getById: (id: number) => api.get(`/employee/${id}`),
+  getByDepartmentId: (deptId: number) => api.get(`/employee/by-department/${deptId}`),
+  create: (data: EmployeeData) => api.post('/employee', data),
+  update: (data: EmployeeData) => api.put('/employee', data),
+  delete: (id: number) => api.delete(`/employee/${id}`),
+  getDeleted: () => api.get('/employee/deleted'),
+  hardDelete: (id: number) => api.delete(`/employee/${id}/hard`)
 }
 
 export const userApi = {
-  getAll: () => request.get('/user'),
-  getById: (id: number) => request.get(`/user/${id}`),
-  create: (data: any) => request.post('/user', data),
-  update: (data: any) => request.put('/user', data),
-  delete: (id: number) => request.delete(`/user/${id}`),
-  assignRoles: (userId: number, roleIds: number[]) => request.post(`/user/${userId}/roles`, roleIds),
-  resetPassword: (userId: number) => request.post(`/user/${userId}/reset-password`),
-  getDeleted: () => request.get('/user/deleted'),
-  hardDelete: (id: number) => request.delete(`/user/${id}/hard`)
+  getAll: () => api.get('/user'),
+  getById: (id: number) => api.get(`/user/${id}`),
+  create: (data: any) => api.post('/user', data),
+  update: (data: any) => api.put('/user', data),
+  delete: (id: number) => api.delete(`/user/${id}`),
+  assignRoles: (userId: number, roleIds: number[]) => api.post(`/user/${userId}/roles`, roleIds),
+  resetPassword: (userId: number) => api.post(`/user/${userId}/reset-password`),
+  getDeleted: () => api.get('/user/deleted'),
+  hardDelete: (id: number) => api.delete(`/user/${id}/hard`)
 }
 
 export const roleApi = {
-  getAll: () => request.get('/role'),
-  getById: (id: number) => request.get(`/role/${id}`),
-  create: (data: RoleData) => request.post('/role', data),
-  update: (data: RoleData) => request.put('/role', data),
-  delete: (id: number) => request.delete(`/role/${id}`),
-  getPermissions: (roleId: number) => request.get(`/role/${roleId}/permissions`),
-  assignPermissions: (roleId: number, permissionIds: number[]) => request.post(`/role/${roleId}/permissions`, permissionIds),
-  getUsers: (roleId: number) => request.get(`/role/${roleId}/users`),
-  assignUsers: (roleId: number, userIds: number[]) => request.post(`/role/${roleId}/users`, userIds),
-  getDeleted: () => request.get('/role/deleted'),
-  hardDelete: (id: number) => request.delete(`/role/${id}/hard`)
+  getAll: () => api.get('/role'),
+  getById: (id: number) => api.get(`/role/${id}`),
+  create: (data: RoleData) => api.post('/role', data),
+  update: (data: RoleData) => api.put('/role', data),
+  delete: (id: number) => api.delete(`/role/${id}`),
+  getPermissions: (roleId: number) => api.get(`/role/${roleId}/permissions`),
+  assignPermissions: (roleId: number, permissionIds: number[]) => api.post(`/role/${roleId}/permissions`, permissionIds),
+  getUsers: (roleId: number) => api.get(`/role/${roleId}/users`),
+  assignUsers: (roleId: number, userIds: number[]) => api.post(`/role/${roleId}/users`, userIds),
+  getDeleted: () => api.get('/role/deleted'),
+  hardDelete: (id: number) => api.delete(`/role/${id}/hard`)
 }
 
 export const permissionApi = {
-  getTree: () => request.get('/permission/tree'),
-  getById: (id: number) => request.get(`/permission/${id}`),
-  create: (data: any) => request.post('/permission', data),
-  update: (data: any) => request.put('/permission', data),
-  delete: (id: number) => request.delete(`/permission/${id}`)
+  getTree: () => api.get('/permission/tree'),
+  getById: (id: number) => api.get(`/permission/${id}`),
+  create: (data: any) => api.post('/permission', data),
+  update: (data: any) => api.put('/permission', data),
+  delete: (id: number) => api.delete(`/permission/${id}`)
 }
 
 export const dictApi = {
-  getTypes: () => request.get('/dict/types'),
-  getTypeById: (id: number) => request.get(`/dict/types/${id}`),
-  createType: (data: DictTypeData) => request.post('/dict/types', data),
-  updateType: (data: DictTypeData) => request.put('/dict/types', data),
-  deleteType: (id: number) => request.delete(`/dict/types/${id}`),
-  getItems: (typeId: number) => request.get(`/dict/types/${typeId}/items`),
-  getItemsByCode: (code: string) => request.get(`/dict/items/${code}`),
-  createItem: (data: DictItemData) => request.post('/dict/items', data),
-  updateItem: (data: DictItemData) => request.put('/dict/items', data),
-  deleteItem: (id: number) => request.delete(`/dict/items/${id}`)
+  getTypes: () => api.get('/dict/types'),
+  getTypeById: (id: number) => api.get(`/dict/types/${id}`),
+  createType: (data: DictTypeData) => api.post('/dict/types', data),
+  updateType: (data: DictTypeData) => api.put('/dict/types', data),
+  deleteType: (id: number) => api.delete(`/dict/types/${id}`),
+  getItems: (typeId: number) => api.get(`/dict/types/${typeId}/items`),
+  getItemsByCode: (code: string) => api.get(`/dict/items/${code}`),
+  createItem: (data: DictItemData) => api.post('/dict/items', data),
+  updateItem: (data: DictItemData) => api.put('/dict/items', data),
+  deleteItem: (id: number) => api.delete(`/dict/items/${id}`)
 }
 
 export const authApi = {
-  getProfile: () => request.get('/auth/profile'),
-  updateProfile: (data: { phone?: string; email?: string; position?: string }) => request.put('/auth/profile', data)
+  getProfile: () => api.get('/auth/profile'),
+  updateProfile: (data: { phone?: string; email?: string; position?: string }) => api.put('/auth/profile', data)
 }
 
 export const operationLogApi = {
   getPaged: (params: { page: number; pageSize: number; module?: string; startDate?: string; endDate?: string }) =>
-    request.get('/operation-log', { params }),
+    api.get('/operation-log', { params }),
   getMine: (params: { page: number; pageSize: number }) =>
-    request.get('/operation-log/mine', { params })
+    api.get('/operation-log/mine', { params })
 }

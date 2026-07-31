@@ -1,4 +1,13 @@
-import request from '@/utils/request'
+import { api, type ApiResult } from '@/utils/request'
+
+// ==================== 通用类型 ====================
+
+export interface PagedResult<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}
 
 // ==================== 类型定义 ====================
 
@@ -127,53 +136,46 @@ export interface VouchModifyLog {
   errorMsg: string | null
 }
 
-export interface PagedResult<T> {
-  items: T[]
-  total: number
-  page: number
-  pageSize: number
-}
-
 // ==================== API 方法 ====================
 
 export const vouchModifyApi = {
   // 查询
-  queryOrders(params: VouchQueryParam): Promise<PagedResult<OrderDto>> {
-    return request.get('/erp/vouch-modify/orders', { params })
+  queryOrders(params: VouchQueryParam): Promise<ApiResult<PagedResult<OrderDto>>> {
+    return api.get('/erp/vouch-modify/orders', { params })
   },
-  queryDispatches(params: VouchQueryParam): Promise<PagedResult<DispatchDto>> {
-    return request.get('/erp/vouch-modify/dispatches', { params })
+  queryDispatches(params: VouchQueryParam): Promise<ApiResult<PagedResult<DispatchDto>>> {
+    return api.get('/erp/vouch-modify/dispatches', { params })
   },
-  queryUnverifiedDispatches(params: VouchQueryParam): Promise<PagedResult<UnverifiedDispatchRow>> {
-    return request.get('/erp/vouch-modify/unverified-dispatches', { params })
+  queryUnverifiedDispatches(params: VouchQueryParam): Promise<ApiResult<PagedResult<UnverifiedDispatchRow>>> {
+    return api.get('/erp/vouch-modify/unverified-dispatches', { params })
   },
-  getDispatch(dlcode: string): Promise<DispatchDto> {
-    return request.get(`/erp/vouch-modify/dispatch/${dlcode}`)
+  getDispatch(dlcode: string): Promise<ApiResult<DispatchDto>> {
+    return api.get(`/erp/vouch-modify/dispatch/${dlcode}`)
   },
-  hasVerifiedDispatches(soid: number): Promise<{ hasVerified: boolean }> {
-    return request.get(`/erp/vouch-modify/orders/${soid}/has-verified-dispatches`)
+  hasVerifiedDispatches(soid: number): Promise<ApiResult<{ hasVerified: boolean }>> {
+    return api.get(`/erp/vouch-modify/orders/${soid}/has-verified-dispatches`)
   },
 
   // 修改
-  updateOrderCustomer(data: UpdateCustomerRequest): Promise<{ message: string }> {
-    return request.put('/erp/vouch-modify/order/customer', data)
+  updateOrderCustomer(data: UpdateCustomerRequest): Promise<ApiResult<{ message: string }>> {
+    return api.put('/erp/vouch-modify/order/customer', data)
   },
-  updateDispatchCustomer(data: UpdateCustomerRequest): Promise<{ message: string }> {
-    return request.put('/erp/vouch-modify/dispatch/customer', data)
+  updateDispatchCustomer(data: UpdateCustomerRequest): Promise<ApiResult<{ message: string }>> {
+    return api.put('/erp/vouch-modify/dispatch/customer', data)
   },
-  updateDispatchDate(data: UpdateDateRequest): Promise<{ message: string }> {
-    return request.put('/erp/vouch-modify/dispatch/date', data)
+  updateDispatchDate(data: UpdateDateRequest): Promise<ApiResult<{ message: string }>> {
+    return api.put('/erp/vouch-modify/dispatch/date', data)
   },
-  batchUpdateDispatchDate(data: BatchUpdateDateRequest): Promise<BatchUpdateResult> {
-    return request.put('/erp/vouch-modify/dispatch/date/batch', data)
+  batchUpdateDispatchDate(data: BatchUpdateDateRequest): Promise<ApiResult<BatchUpdateResult>> {
+    return api.put('/erp/vouch-modify/dispatch/date/batch', data)
   },
-  batchUpdateDispatchCustomer(data: BatchUpdateCustomerRequest): Promise<BatchUpdateResult> {
-    return request.put('/erp/vouch-modify/dispatch/customer/batch', data)
+  batchUpdateDispatchCustomer(data: BatchUpdateCustomerRequest): Promise<ApiResult<BatchUpdateResult>> {
+    return api.put('/erp/vouch-modify/dispatch/customer/batch', data)
   },
 
   // 客户参照
-  getCustomerRef(code: string): Promise<CustomerRef> {
-    return request.get(`/erp/vouch-modify/customer-ref/${code}`)
+  getCustomerRef(code: string): Promise<ApiResult<CustomerRef>> {
+    return api.get(`/erp/vouch-modify/customer-ref/${code}`)
   },
 
   // 日志查询
@@ -184,12 +186,12 @@ export const vouchModifyApi = {
     to?: string
     page?: number
     pageSize?: number
-  }): Promise<PagedResult<VouchModifyLog>> {
-    return request.get('/erp/vouch-modify/logs', { params })
+  }): Promise<ApiResult<PagedResult<VouchModifyLog>>> {
+    return api.get('/erp/vouch-modify/logs', { params })
   },
 
   // 业务员
-  getSalespersons(): Promise<{ code: string; name: string }[]> {
-    return request.get('/erp/vouch-modify/salespersons')
+  getSalespersons(): Promise<ApiResult<{ code: string; name: string }[]>> {
+    return api.get('/erp/vouch-modify/salespersons')
   }
 }

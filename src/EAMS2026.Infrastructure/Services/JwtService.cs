@@ -1,7 +1,8 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using Microsoft.Extensions.Configuration;
+using EAMS2026.Infrastructure.Data;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace EAMS2026.Infrastructure.Services;
@@ -12,11 +13,20 @@ namespace EAMS2026.Infrastructure.Services;
 /// </summary>
 public class JwtService : EAMS2026.Application.Common.Interfaces.IJwtService
 {
-    private readonly IConfiguration _configuration;
+    private readonly JwtSettings _settings;
 
-    public JwtService(IConfiguration configuration)
+    public JwtService(IOptions<JwtSettings> options)
     {
-        _configuration = configuration;
+        _settings = options.Value;
+
+        if (string.IsNullOrEmpty(_settings.SecretKey))
+        {
+            throw new InvalidOperationException("JWT SecretKey 未在配置文件中设置，请检查 appsettings.json");
+        }
+        if (_settings.SecretKey.Length < 32)
+        {
+            throw new InvalidOperationException("JWT SecretKey 至少需要 32 个字符以确保 HMAC-SHA256 签名强度");
+        }
     }
 
     /// <summary>
@@ -32,27 +42,17 @@ public class JwtService : EAMS2026.Application.Common.Interfaces.IJwtService
     /// <param name="roles">角色编码列表</param>
     /// <param name="permissions">权限编码列表</param>
     /// <returns>JWT Token字符串</returns>
-    public string GenerateToken(long userId, string username, IEnumerable<string> roles, IEnumerable<string> permissions)
+    public string GenerateToken(long userId, string username, string? employeeName, IEnumerable<string> roles, IEnumerable<string> permissions)
     {
-        var jwtSection = _configuration.GetSection("Jwt");
-        var secretKey = jwtSection["SecretKey"];
-        if (string.IsNullOrEmpty(secretKey))
-        {
-            throw new InvalidOperationException("JWT SecretKey 未配置");
-        }
-
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.SecretKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var issuer = jwtSection["Issuer"] ?? "EAMS2026";
-        var audience = jwtSection["Audience"] ?? "EAMS2026";
-        var expirationMinutes = int.Parse(jwtSection["ExpirationMinutes"] ?? "480");
 
         // 构建 Claims 集合
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, userId.ToString()),
             new(ClaimTypes.Name, username),
+            new("employee_name", employeeName ?? username),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()), // JWT唯一ID，防止重放
             new(JwtRegisteredClaimNames.Iat, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString()) // 签发时间
         };
@@ -70,10 +70,10 @@ public class JwtService : EAMS2026.Application.Common.Interfaces.IJwtService
         }
 
         var token = new JwtSecurityToken(
-            issuer: issuer,
-            audience: audience,
+            issuer: _settings.Issuer,
+            audience: _settings.Audience,
             claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(expirationMinutes),
+            expires: DateTime.UtcNow.AddMinutes(_settings.ExpirationMinutes),
             signingCredentials: credentials
         );
 
@@ -88,12 +88,7 @@ public class JwtService : EAMS2026.Application.Common.Interfaces.IJwtService
     /// <returns>验证成功返回 ClaimsPrincipal，失败返回 null</returns>
     public ClaimsPrincipal? ValidateToken(string token)
     {
-        var jwtSection = _configuration.GetSection("Jwt");
-        var secretKey = jwtSection["SecretKey"];
-        if (string.IsNullOrEmpty(secretKey))
-            return null;
-
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.SecretKey));
 
         var tokenHandler = new JwtSecurityTokenHandler();
         try
@@ -103,9 +98,9 @@ public class JwtService : EAMS2026.Application.Common.Interfaces.IJwtService
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = key,
                 ValidateIssuer = true,
-                ValidIssuer = jwtSection["Issuer"] ?? "EAMS2026",
+                ValidIssuer = _settings.Issuer,
                 ValidateAudience = true,
-                ValidAudience = jwtSection["Audience"] ?? "EAMS2026",
+                ValidAudience = _settings.Audience,
                 ValidateLifetime = true,       // 验证令牌是否过期
                 ClockSkew = TimeSpan.Zero      // 不允许时钟偏差
             }, out _);

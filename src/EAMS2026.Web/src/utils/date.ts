@@ -1,7 +1,5 @@
-export function formatDateTime(date: string | Date | null | undefined): string {
-  if (!date) return '-'
-  const d = new Date(date)
-  if (isNaN(d.getTime())) return '-'
+/** 将 Date 格式化为 yyyy-MM-dd HH:mm:ss */
+function formatDateTimeStr(d: Date): string {
   const year = d.getFullYear()
   const month = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
@@ -11,14 +9,26 @@ export function formatDateTime(date: string | Date | null | undefined): string {
   return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
 }
 
-export function formatDate(date: string | Date | null | undefined): string {
-  if (!date) return '-'
-  const d = new Date(date)
-  if (isNaN(d.getTime())) return '-'
+/** 将 Date 格式化为 yyyy-MM-dd */
+function formatDateStr(d: Date): string {
   const year = d.getFullYear()
   const month = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+export function formatDateTime(date: string | Date | null | undefined): string {
+  if (!date) return '-'
+  const d = new Date(date)
+  if (isNaN(d.getTime())) return '-'
+  return formatDateTimeStr(d)
+}
+
+export function formatDate(date: string | Date | null | undefined): string {
+  if (!date) return '-'
+  const d = new Date(date)
+  if (isNaN(d.getTime())) return '-'
+  return formatDateStr(d)
 }
 
 /**
@@ -32,13 +42,7 @@ export function formatDateTimeSafe(val: unknown): string {
   if (val instanceof Date || typeof val === 'string' || typeof val === 'number') {
     const d = new Date(val)
     if (!isNaN(d.getTime())) {
-      const year = d.getFullYear()
-      const month = String(d.getMonth() + 1).padStart(2, '0')
-      const day = String(d.getDate()).padStart(2, '0')
-      const hours = String(d.getHours()).padStart(2, '0')
-      const minutes = String(d.getMinutes()).padStart(2, '0')
-      const seconds = String(d.getSeconds()).padStart(2, '0')
-      return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
+      return formatDateTimeStr(d)
     }
   }
   return String(val)

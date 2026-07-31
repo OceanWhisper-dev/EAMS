@@ -1,9 +1,9 @@
-<#
+﻿<#
 .SYNOPSIS
     EAMS2026 发布打包脚本 — 构建后端/前端、备份数据库、生成发布包
 .DESCRIPTION
     自动读取项目版本号，执行 dotnet publish + npm run build + pg_dump，
-    将产物整理到 publish/v{版本号}_{YYYYMMDD_HHmm}/ 目录，生成 README.txt。
+    将产物整理到 publish/v{版本号}_{YYYYMMDD-HHMM}/ 目录，生成 README.txt。
 .PARAMETER SkipBuild
     跳过构建（仅打包已有产物）
 .PARAMETER SkipDatabase
@@ -75,7 +75,7 @@ if (-not $version) {
     exit 1
 }
 
-$timestamp = Get-Date -Format "yyyyMMdd_HHmm"
+$timestamp = Get-Date -Format "yyyyMMdd-HHmm"
 $publishDirName = "v${version}_${timestamp}"
 $publishDir = Join-Path $publishRoot $publishDirName
 

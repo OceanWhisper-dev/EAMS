@@ -43,6 +43,22 @@ public class BaseController : ControllerBase
     }
 
     /// <summary>
+    /// 从JWT Token中提取当前登录用户的员工姓名。
+    /// 用于签呈提案人、操作日志等需要显示真实姓名的场景。
+    /// 如果Token中没有employee_name则回退到用户名。
+    /// </summary>
+    /// <returns>员工姓名</returns>
+    protected string GetEmployeeName()
+    {
+        var claim = User.FindFirst("employee_name");
+        if (claim == null || string.IsNullOrEmpty(claim.Value))
+        {
+            return GetUsername();
+        }
+        return claim.Value;
+    }
+
+    /// <summary>
     /// 返回成功响应（带数据）。
     /// </summary>
     /// <param name="data">响应数据</param>

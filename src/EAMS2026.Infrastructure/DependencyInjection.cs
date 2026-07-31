@@ -40,6 +40,9 @@ public static class DependencyInjection
             return new ErpConnectionFactory(dbFactory, erpAccountSet, erpDataSourceName);
         });
         services.AddScoped<IJwtService, JwtService>();
+
+        // JWT 配置
+        services.Configure<JwtSettings>(configuration.GetSection("Jwt"));
         services.AddScoped<AttendanceCalculationService>();
         services.AddScoped<ExcelService>();
         services.AddScoped<PrintService>();
@@ -60,9 +63,20 @@ public static class DependencyInjection
         services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<IVouchModifyRepository, ErpVouchModifyRepository>();
         services.AddScoped<IVouchModifyLogRepository, VouchModifyLogRepository>();
+        services.AddScoped<Domain.Interfaces.Repositories.Oa.ISignFormRepository, Data.Repositories.Oa.SignFormRepository>();
+        services.AddScoped<Domain.Interfaces.Repositories.Oa.ISignFormTemplateRepository, Data.Repositories.Oa.SignFormTemplateRepository>();
+        services.AddScoped<Domain.Interfaces.Repositories.Oa.ISignFormFlowRepository, Data.Repositories.Oa.SignFormFlowRepository>();
+        services.AddScoped<Domain.Interfaces.Repositories.Oa.ISignFormErpLinkRepository, Data.Repositories.Oa.SignFormErpLinkRepository>();
+        services.AddScoped<Domain.Interfaces.Repositories.Oa.ISignFormContactMappingRepository, Data.Repositories.Oa.SignFormContactMappingRepository>();
+        services.AddScoped<Domain.Interfaces.Repositories.Oa.IOaPrintTemplateRepository, Data.Repositories.Oa.OaPrintTemplateRepository>();
+        services.AddScoped<Domain.Interfaces.Repositories.Oa.IOaPrintLogRepository, Data.Repositories.Oa.OaPrintLogRepository>();
+        services.AddScoped<Domain.Interfaces.Repositories.Oa.ISignFormAttachmentRepository, Data.Repositories.Oa.SignFormAttachmentRepository>();
+        services.AddScoped<ISysConfigRepository, SysConfigRepository>();
         services.AddScoped<IHwattImportService, HwattImportService>();
 
         services.AddScoped<IReportService, ReportService>();
+
+        services.AddScoped<ISignFormErpService, SignFormErpService>();
 
         services.Configure<DingTalkOptions>(configuration.GetSection("DingTalk"));
         services.AddHttpClient<IDingTalkService, DingTalkService>(client =>

@@ -79,16 +79,16 @@ public class AuthService : IAuthService
         var permissions = await _permissionRepository.GetByUserIdAsync(user.Id);
         var permissionCodes = permissions.Select(p => p.Code).ToList();
 
-        // 生成JWT Token，将角色和权限编码写入Claims
-        var token = _jwtService.GenerateToken(user.Id, user.Username, roleNames, permissionCodes);
-
-        // 查询员工姓名
+        // 查询员工姓名（需在 GenerateToken 之前）
         string? employeeName = null;
         if (user.EmployeeId.HasValue)
         {
             var employee = await _employeeRepository.GetByIdAsync(user.EmployeeId.Value);
             employeeName = employee?.Name;
         }
+
+        // 生成JWT Token，将角色、权限和员工姓名写入Claims
+        var token = _jwtService.GenerateToken(user.Id, user.Username, employeeName, roleNames, permissionCodes);
 
         return new Common.LoginResponse
         {
@@ -154,26 +154,17 @@ public class AuthService : IAuthService
         if (user == null)
             return (false, "用户不存在");
 
-        // 先读取数据库中的旧值（从员工记录中获取），用于操作日志记录
-        string? oldPhone = null, oldEmail = null, oldPosition = null;
-        if (user.EmployeeId.HasValue)
-        {
-            var currentEmployee = await _employeeRepository.GetByIdAsync(user.EmployeeId.Value);
-            if (currentEmployee != null)
-            {
-                oldPhone = currentEmployee.Phone;
-                oldEmail = currentEmployee.Email;
-                oldPosition = currentEmployee.Position;
-            }
-        }
-        var oldValues = new { phone = oldPhone, email = oldEmail, position = oldPosition };
-
-        // 如果用户关联了员工记录，同步更新员工信息
+        // 如果用户关联了员工记录，读取旧值、更新员工信息（一次查询完成）
+        object? oldValues = new { };
         if (user.EmployeeId.HasValue)
         {
             var employee = await _employeeRepository.GetByIdAsync(user.EmployeeId.Value);
             if (employee != null)
             {
+                // 记录旧值（用于操作日志）
+                oldValues = new { phone = employee.Phone, email = employee.Email, position = employee.Position };
+
+                // 更新员工信息
                 if (!string.IsNullOrEmpty(phone)) employee.Phone = phone;
                 if (!string.IsNullOrEmpty(email)) employee.Email = email;
                 if (!string.IsNullOrEmpty(position)) employee.Position = position;

@@ -401,7 +401,7 @@ public class AttendanceController : BaseController
     }
 
     [HttpPost("dingtalk/sync-card-records")]
-    public async Task<IActionResult> SyncDingTalkCardRecords([FromBody] DingTalkCardRecordsSyncRequest request)
+    public async Task<IActionResult> SyncDingTalkCardRecords([FromBody] AttendanceCardRecordsSyncRequest request)
     {
         try
         {

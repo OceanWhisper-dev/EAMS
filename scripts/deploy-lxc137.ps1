@@ -1,4 +1,4 @@
-﻿﻿<#
+﻿<#
 .SYNOPSIS
     部署 lxc137 (192.168.101.37) — PostgreSQL 数据库
 .DESCRIPTION
@@ -9,7 +9,7 @@
 
     每个 LXC 独立脚本，支持独立密码。
 .PARAMETER PublishDir
-    发布包目录，默认 publish/v0.4.260618
+    发布包目录，默认 publish/v0.4.2026.0630
 .PARAMETER Host
     目标服务器 IP，默认 192.168.101.37
 .PARAMETER DbName
@@ -31,11 +31,11 @@
 .NOTES
     依赖 PuTTY (plink.exe + pscp.exe)。
     增量模式额外依赖 Java (apgdiff.jar)。
-    回滚：pg_restore -U postgres -d eams2026 /var/backups/eams/eams2026_before_deploy_YYYYMMDD_HHMMSS.dump
+    回滚：pg_restore -U postgres -d eams2026 /var/backups/eams/eams2026_before_deploy_YYYYMMDD-HHMM.dump
 #>
 
 param(
-    [string]$PublishDir = "publish/v0.4.260618",
+    [string]$PublishDir = "publish/v0.4.2026.0630",
     [string]$Hostname = "192.168.101.37",
     [string]$DbName = "eams2026",
     [int]$DbPort = 5432,
@@ -155,9 +155,9 @@ if ($testStr -match "^OK$") {
     Write-Step "主机密钥未缓存，正在自动接受..." "WARN"
     $hostKey = $null
     if ($testStr -match "ssh-\S+\s+\d+\s+(SHA256:\S+)") {
-        $hostKey = "ssh-ed25519 255 " + $Matches[1]
+        $hostKey = $Matches[1]
     } elseif ($testStr -match "SHA256:\S+") {
-        $hostKey = "ssh-ed25519 255 " + $Matches[0]
+        $hostKey = $Matches[0]
     } elseif ($testStr -match "(ssh-\S+\s+\d+\s+\S+)") {
         $hostKey = $Matches[1]
     }

@@ -1,20 +1,25 @@
-import request from '@/utils/request'
+import { api } from '@/utils/request'
 
 /* ---- 仪表盘模块类型定义 ---- */
 
+/** 仪表盘配置项（角色配置中用到的字段） */
 export interface WidgetConfig {
-  id?: number
-  type: string
-  title: string
+  widgetKey: string
+  widgetName: string
+  widgetType: string
+  description?: string
+  icon?: string
+  isEnabled: boolean
+  config?: unknown
+  sortOrder: number
   [key: string]: unknown
 }
 
+/** 仪表盘组件定义（新增/编辑时用到的字段） */
 export interface WidgetData {
   widgetKey?: string
   widgetName?: string
   widgetType?: string
-  type?: string
-  title?: string
   description?: string
   icon?: string
   dataSourceType?: string
@@ -28,30 +33,30 @@ export interface WidgetData {
 
 export const dashboardApi = {
   getStats() {
-    return request.get('/dashboard/stats')
+    return api.get('/dashboard/stats')
   },
   getWidgets() {
-    return request.get('/dashboard/widgets')
+    return api.get('/dashboard/widgets')
   },
   getRoleConfig(roleId: number) {
-    return request.get('/dashboard/config', { params: { roleId } })
+    return api.get('/dashboard/config', { params: { roleId } })
   },
   saveRoleConfig(roleId: number, configs: WidgetConfig[]) {
-    return request.post('/dashboard/config', { roleId, configs })
+    return api.post('/dashboard/config', { roleId, configs })
   },
   getMyDashboard() {
-    return request.get('/dashboard/my-dashboard')
+    return api.get('/dashboard/my-dashboard')
   },
   addWidget(data: WidgetData) {
-    return request.post('/dashboard/widget', data)
+    return api.post('/dashboard/widget', data)
   },
   updateWidget(id: number, data: Partial<WidgetData>) {
-    return request.put(`/dashboard/widget/${id}`, data)
+    return api.put(`/dashboard/widget/${id}`, data)
   },
   deleteWidget(id: number) {
-    return request.delete(`/dashboard/widget/${id}`)
+    return api.delete(`/dashboard/widget/${id}`)
   },
   previewWidgetData(data: WidgetData) {
-    return request.post('/dashboard/widget/preview', data)
+    return api.post('/dashboard/widget/preview', data)
   }
 }

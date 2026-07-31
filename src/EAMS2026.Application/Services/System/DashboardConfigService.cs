@@ -88,14 +88,14 @@ public class DashboardConfigService : IDashboardConfigService
         return result;
     }
 
-    public async Task SaveRoleDashboardConfigAsync(long roleId, List<Dictionary<string, object>> configs)
+    public async Task SaveRoleDashboardConfigAsync(long roleId, List<DashboardConfigItem> configs)
     {
         var roleConfigs = configs.Select((c, index) => new RoleDashboardConfig
         {
             RoleId = roleId,
-            WidgetKey = c["widgetKey"].ToString() ?? "",
-            IsEnabled = c["isEnabled"] is JsonElement je ? je.GetBoolean() : Convert.ToBoolean(c["isEnabled"]),
-            Config = c.ContainsKey("config") ? JsonSerializer.Serialize(c["config"]) : null,
+            WidgetKey = c.WidgetKey,
+            IsEnabled = c.IsEnabled,
+            Config = c.Config != null ? JsonSerializer.Serialize(c.Config) : null,
             SortOrder = index
         }).ToList();
 

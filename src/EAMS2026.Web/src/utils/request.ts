@@ -1,6 +1,23 @@
 import axios from 'axios'
+import type { AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+
+/** 后端统一响应格式 { success, data, message } */
+export interface ApiResult<T = any> {
+  success: boolean
+  data?: T
+  message?: string
+}
+
+/** 分页响应格式 */
+export interface PagedData<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
 
 /**
  * Axios 实例封装。
@@ -63,3 +80,30 @@ request.interceptors.response.use(
 )
 
 export default request
+
+/**
+ * 类型化 API 请求对象。
+ * 与 Axios 拦截器配合，自动解包 response.data，返回值直接为后端响应格式 T。
+ *
+ * 使用方式：
+ *   import { api } from '@/utils/request'
+ *   const res = await api.get<ApiResult<User[]>>('/user')
+ *   res.data // => User[]
+ */
+export const api = {
+  get<T = any>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    return request.get(url, config) as Promise<T>
+  },
+  post<T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+    return request.post(url, data, config) as Promise<T>
+  },
+  put<T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+    return request.put(url, data, config) as Promise<T>
+  },
+  patch<T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+    return request.patch(url, data, config) as Promise<T>
+  },
+  delete<T = any>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    return request.delete(url, config) as Promise<T>
+  }
+}

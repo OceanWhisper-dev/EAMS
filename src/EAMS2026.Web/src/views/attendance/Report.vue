@@ -118,10 +118,10 @@
           <el-input v-model="eventForm.eventDescription" />
         </el-form-item>
         <el-form-item label="扣款" prop="fee">
-          <el-input-number v-model="eventForm.fee" :min="0" :precision="2" controls-position="right" style="width:160px" />
+          <el-input-number v-model="eventForm.fee" :min="0" :precision="2" controls-position="right" style="width:160px" :disabled="!isAttendanceAdmin" />
         </el-form-item>
         <el-form-item label="审批人" prop="checkMan">
-          <el-input v-model="eventForm.checkMan" />
+          <el-input v-model="eventForm.checkMan" :disabled="!isAttendanceAdmin" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -133,7 +133,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { attendanceApi, type AttendanceEmployee, type EventRecord } from '@/api/attendance'
 import { authApi } from '@/api/system'
@@ -217,6 +217,9 @@ const searchForm = ref({
 })
 
 const authStore = useAuthStore()
+
+/** 是否为考勤管理员（仅 super_admin 角色可修改费用和审批人） */
+const isAttendanceAdmin = computed(() => authStore.isAdmin)
 
 const WEEK_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
@@ -501,7 +504,7 @@ td.left { text-align: left; white-space: normal; word-break: break-all; }
 .col-time { width: 58px; }
 .col-dur { width: 52px; }
 .col-appr { width: 65px; }
-.col-fee { width: 40px; }
+.col-fee { width: 60px; }
 .bottom-row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 13px; }
 .sign-line { display: flex; gap: 40px; white-space: nowrap; }
 @media print {
@@ -578,7 +581,7 @@ td.left { text-align: left; white-space: normal; word-break: break-all; }
 
   html += `</tbody></table>
 <div class="bottom-row">
-  <div>加班:${overtimeTotal.toFixed(2)}元</div>
+  <div style="margin-left:10px">加班:${overtimeTotal > 0 ? overtimeTotal.toFixed(2) + '元' : ''}</div>
   <div class="sign-line">
     <span>主管审核:______________</span>
     <span>总经理审批:______________</span>

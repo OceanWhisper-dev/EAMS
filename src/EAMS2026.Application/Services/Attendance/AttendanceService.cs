@@ -279,7 +279,9 @@ public class AttendanceService : IAttendanceService
     {
         entity.CreatedBy = operatorId; entity.UpdatedBy = operatorId;
         await _attendanceRepository.AddEventAsync(entity);
-        await _attendanceRepository.RecalculateRecordFeeAsync(entity.RecordId);
+        var record = await _attendanceRepository.GetRecordByIdAsync(entity.RecordId);
+        if (record != null)
+            await _calcService.ReCalculateOneDayAsync(record.EmployeeId, record.SDate, record.Id);
         return (true, "创建成功");
     }
 
@@ -287,7 +289,9 @@ public class AttendanceService : IAttendanceService
     {
         entity.UpdatedBy = operatorId;
         await _attendanceRepository.UpdateEventAsync(entity);
-        await _attendanceRepository.RecalculateRecordFeeAsync(entity.RecordId);
+        var record = await _attendanceRepository.GetRecordByIdAsync(entity.RecordId);
+        if (record != null)
+            await _calcService.ReCalculateOneDayAsync(record.EmployeeId, record.SDate, record.Id);
         return (true, "更新成功");
     }
 
@@ -297,7 +301,9 @@ public class AttendanceService : IAttendanceService
         if (eventEntity == null)
             return (false, "事件不存在");
         await _attendanceRepository.DeleteEventAsync(id);
-        await _attendanceRepository.RecalculateRecordFeeAsync(eventEntity.RecordId);
+        var record = await _attendanceRepository.GetRecordByIdAsync(eventEntity.RecordId);
+        if (record != null)
+            await _calcService.ReCalculateOneDayAsync(record.EmployeeId, record.SDate, record.Id);
         return (true, "删除成功");
     }
 
@@ -376,7 +382,7 @@ public class AttendanceService : IAttendanceService
         return (true, "删除成功");
     }
 
-    public async Task<AttendanceSyncEmployeesResponse> SyncEmployeesFromHwattAsync(long operatorId)
+    public async Task<SyncEmployeesResponse> SyncEmployeesFromHwattAsync(long operatorId)
     {
         // 1. 从HWATT SQL Server获取员工列表（仅BrchID=3）
         var hwattEmployees = await _hwattImportService.GetHwattEmployeesAsync();
@@ -711,7 +717,7 @@ public class AttendanceService : IAttendanceService
 
     // ========== 钉钉数据同步 ==========
 
-    public async Task<DingTalkSyncEmployeesResponse> SyncEmployeesFromDingTalkAsync(long operatorId)
+    public async Task<SyncEmployeesResponse> SyncEmployeesFromDingTalkAsync(long operatorId)
     {
         var dingTalkUsers = await _dingTalkService.GetAttendanceGroupUsersAsync();
 
@@ -775,10 +781,10 @@ public class AttendanceService : IAttendanceService
             Description = $"从钉钉同步员工: 同步{cacheDtos.Count()}人到缓存表, 新增{synced}名考勤员工"
         });
 
-        return new DingTalkSyncEmployeesResponse { SyncedCount = synced, TotalCount = cachedEmployees.Count() };
+        return new SyncEmployeesResponse { SyncedCount = synced, TotalCount = cachedEmployees.Count() };
     }
 
-    public async Task<DingTalkSyncCardRecordsResponse> SyncCardRecordsFromDingTalkAsync(DateTime? startDate = null, DateTime? endDate = null, long operatorId = 0, string? dingtalkUserId = null)
+    public async Task<AttendanceSyncCardRecordsResponse> SyncCardRecordsFromDingTalkAsync(DateTime? startDate = null, DateTime? endDate = null, long operatorId = 0, string? dingtalkUserId = null)
     {
         var cachedEmployees = await _attendanceRepository.GetDingTalkEmployeesFromCacheAsync();
         List<string> userIdList;
@@ -834,7 +840,7 @@ public class AttendanceService : IAttendanceService
             });
         }
 
-        return new DingTalkSyncCardRecordsResponse { SyncedCount = saved };
+        return new AttendanceSyncCardRecordsResponse { SyncedCount = saved };
     }
 
     public async Task<PagedResult<CardRecordDto>> GetCardRecordsAsync(CardRecordSearchRequest request)

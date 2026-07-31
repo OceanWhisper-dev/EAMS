@@ -78,22 +78,7 @@ public class DashboardController : BaseController
     [HttpPost("widget")]
     public async Task<IActionResult> AddWidget([FromBody] WidgetRequest request)
     {
-        var widget = new DashboardWidget
-        {
-            WidgetKey = request.WidgetKey,
-            WidgetName = request.WidgetName,
-            WidgetType = request.WidgetType,
-            Description = request.Description,
-            Icon = request.Icon,
-            DefaultConfig = request.DefaultConfig,
-            DataSourceType = request.DataSourceType,
-            DataSourceConfig = request.DataSourceConfig,
-            LayoutConfig = request.LayoutConfig,
-            RefreshInterval = request.RefreshInterval,
-            SortOrder = request.SortOrder,
-            IsActive = true
-        };
-
+        var widget = request.ToEntity();
         var id = await _configService.AddWidgetAsync(widget);
         return Success(new { id }, "新增组件成功");
     }
@@ -102,23 +87,7 @@ public class DashboardController : BaseController
     [HttpPut("widget/{id}")]
     public async Task<IActionResult> UpdateWidget(long id, [FromBody] WidgetRequest request)
     {
-        var widget = new DashboardWidget
-        {
-            Id = id,
-            WidgetKey = request.WidgetKey,
-            WidgetName = request.WidgetName,
-            WidgetType = request.WidgetType,
-            Description = request.Description,
-            Icon = request.Icon,
-            DefaultConfig = request.DefaultConfig,
-            DataSourceType = request.DataSourceType,
-            DataSourceConfig = request.DataSourceConfig,
-            LayoutConfig = request.LayoutConfig,
-            RefreshInterval = request.RefreshInterval,
-            SortOrder = request.SortOrder,
-            IsActive = request.IsActive
-        };
-
+        var widget = request.ToEntity(id);
         var result = await _configService.UpdateWidgetAsync(widget);
         return result ? Success("更新组件成功") : Fail("更新失败");
     }
@@ -154,6 +123,23 @@ public class WidgetRequest
     public int RefreshInterval { get; set; }
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
+
+    public DashboardWidget ToEntity(long? id = null) => new()
+    {
+        Id = id ?? 0,
+        WidgetKey = WidgetKey,
+        WidgetName = WidgetName,
+        WidgetType = WidgetType,
+        Description = Description,
+        Icon = Icon,
+        DefaultConfig = DefaultConfig,
+        DataSourceType = DataSourceType,
+        DataSourceConfig = DataSourceConfig,
+        LayoutConfig = LayoutConfig,
+        RefreshInterval = RefreshInterval,
+        SortOrder = SortOrder,
+        IsActive = id.HasValue ? IsActive : true
+    };
 }
 
 public class WidgetPreviewRequest
@@ -165,5 +151,5 @@ public class WidgetPreviewRequest
 public class SaveConfigRequest
 {
     public long RoleId { get; set; }
-    public List<Dictionary<string, object>> Configs { get; set; } = new();
+    public List<DashboardConfigItem> Configs { get; set; } = new();
 }

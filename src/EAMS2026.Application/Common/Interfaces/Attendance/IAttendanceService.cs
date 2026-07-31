@@ -48,11 +48,11 @@ public interface IAttendanceService
     Task<(bool Success, string Message)> CreateFeeCalculatorAsync(AttendanceFeeCalculator entity, long operatorId);
     Task<(bool Success, string Message)> UpdateFeeCalculatorAsync(AttendanceFeeCalculator entity, long operatorId);
     Task<(bool Success, string Message)> DeleteFeeCalculatorAsync(long id, long operatorId);
-    Task<AttendanceSyncEmployeesResponse> SyncEmployeesFromHwattAsync(long operatorId);
+    Task<SyncEmployeesResponse> SyncEmployeesFromHwattAsync(long operatorId);
     Task<int> ImportDeviceAttendanceAsync(AttendanceImportRequest request, long operatorId);
     Task<int> ImportAllEmployeeAttendanceAsync(AttendanceAllEmployeeRequest request, long operatorId, Action<int, string>? onProgress = null);
     Task<AttendanceSyncCardRecordsResponse> SyncCardRecordsFromHwattAsync(DateTime? startDate = null, DateTime? endDate = null, long operatorId = 0, long? hwattEmployeeId = null);
-    Task<DingTalkSyncEmployeesResponse> SyncEmployeesFromDingTalkAsync(long operatorId);
-    Task<DingTalkSyncCardRecordsResponse> SyncCardRecordsFromDingTalkAsync(DateTime? startDate = null, DateTime? endDate = null, long operatorId = 0, string? dingtalkUserId = null);
+    Task<SyncEmployeesResponse> SyncEmployeesFromDingTalkAsync(long operatorId);
+    Task<AttendanceSyncCardRecordsResponse> SyncCardRecordsFromDingTalkAsync(DateTime? startDate = null, DateTime? endDate = null, long operatorId = 0, string? dingtalkUserId = null);
     Task<PagedResult<CardRecordDto>> GetCardRecordsAsync(CardRecordSearchRequest request);
 }

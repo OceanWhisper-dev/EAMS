@@ -1,0 +1,234 @@
+# API 路由表
+
+> 属于：01-developer | 类型：version-locked | 文档版本：v0.5.2026.0730
+
+---
+
+## 认证模块
+
+基础路径：`/api/auth`
+
+| 方法 | 路径 | 说明 | 授权 |
+|------|------|------|------|
+| POST | /api/auth/login | 登录 | 无 |
+| GET | /api/auth/profile | 获取个人信息 | JWT |
+| PUT | /api/auth/profile | 更新个人信息 | JWT |
+| PUT | /api/auth/password | 修改密码 | JWT |
+
+## 系统管理模块
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/department | 部门列表（树形） | department |
+| POST | /api/department | 新增部门 | department |
+| PUT | /api/department/{id} | 编辑部门 | department |
+| DELETE | /api/department/{id} | 删除部门 | department |
+| GET | /api/employee | 员工列表 | employee |
+| POST | /api/employee | 新增员工 | employee |
+| PUT | /api/employee/{id} | 编辑员工 | employee |
+| DELETE | /api/employee/{id} | 删除员工 | employee |
+| GET | /api/employee/deleted | 已删除员工列表 | employee |
+| DELETE | /api/employee/{id}/hard | 硬删除员工 | employee |
+| GET | /api/user | 用户列表 | user |
+| POST | /api/user | 新增用户 | user |
+| PUT | /api/user/{id} | 编辑用户 | user |
+| DELETE | /api/user/{id} | 删除用户 | user |
+| PUT | /api/user/{id}/reset-password | 重置密码 | user |
+| GET | /api/user/{id}/roles | 用户角色列表 | user |
+| PUT | /api/user/{id}/roles | 分配用户角色 | user |
+| GET | /api/role | 角色列表 | role |
+| POST | /api/role | 新增角色 | role |
+| PUT | /api/role/{id} | 编辑角色 | role |
+| DELETE | /api/role/{id} | 删除角色 | role |
+| GET | /api/role/{id}/permissions | 角色权限列表 | role |
+| PUT | /api/role/{id}/permissions | 分配角色权限 | role |
+| GET | /api/role/{id}/users | 角色用户列表 | role |
+| PUT | /api/role/{id}/users | 分配角色用户 | role |
+| GET | /api/permission | 权限树 | permission |
+| POST | /api/permission | 新增权限 | permission |
+| PUT | /api/permission/{id} | 编辑权限 | permission |
+| DELETE | /api/permission/{id} | 删除权限 | permission |
+| GET | /api/dict/type | 字典类型列表 | dict |
+| POST | /api/dict/type | 新增字典类型 | dict |
+| GET | /api/dict/item | 字典项列表 | dict |
+| POST | /api/dict/item | 新增字典项 | dict |
+| PUT | /api/dict/item/{id} | 编辑字典项 | dict |
+| DELETE | /api/dict/item/{id} | 删除字典项 | dict |
+| GET | /api/message/inbox | 收件箱 | message |
+| GET | /api/message/sent | 已发送 | message |
+| POST | /api/message | 发送消息 | message |
+| PUT | /api/message/{id}/read | 标记已读 | message |
+| DELETE | /api/message/{id} | 删除消息 | message |
+| GET | /api/dashboard | 仪表盘数据 | - |
+| GET | /api/dashboard/config | 仪表盘配置 | dashboard-config |
+| PUT | /api/dashboard/config | 保存仪表盘配置 | dashboard-config |
+| GET | /api/data-permission | 数据权限列表 | data-permission |
+| POST | /api/data-permission | 新增数据权限 | data-permission |
+| PUT | /api/data-permission/{id} | 编辑数据权限 | data-permission |
+| DELETE | /api/data-permission/{id} | 删除数据权限 | data-permission |
+| GET | /api/operation-log | 操作日志查询 | operation-log |
+| DELETE | /api/operation-log/clean | 清理操作日志 | operation-log |
+
+## 考勤管理模块
+
+基础路径：`/api/attendance`
+
+| 方法 | 路径 | 说明 | 授权 |
+|------|------|------|------|
+| GET | /api/attendance/report | 考勤报表 | JWT |
+| GET | /api/attendance/records | 打卡记录 | JWT |
+| POST | /api/attendance/import | 导入HWATT打卡数据 | JWT |
+| GET | /api/attendance/day-types | 日类型列表 | JWT |
+| POST | /api/attendance/day-types | 新增日类型 | JWT |
+| GET | /api/attendance/scheme-classes | 排班类别列表 | JWT |
+| POST | /api/attendance/scheme-classes | 新增排班类别 | JWT |
+| GET | /api/attendance/plan-times | 计划标准时间 | JWT |
+| GET | /api/attendance/holidays | 节假日列表 | JWT |
+| POST | /api/attendance/holidays | 新增节假日 | JWT |
+| GET | /api/attendance/fee-calculator | 费用计算规则 | JWT |
+| POST | /api/attendance/fee-calculator | 保存费用规则 | JWT |
+| GET | /api/attendance/employees | 考勤员工 | JWT |
+| POST | /api/attendance/employees/ref-class | 员工关联班次 | JWT |
+
+## ERP 单据修改模块
+
+基础路径：`/api/erp/vouch-modify`
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/erp/vouch-modify/orders | 查询销售订单 | erp-vouchmodify |
+| GET | /api/erp/vouch-modify/dispatches | 查询发货单 | erp-vouchmodify |
+| GET | /api/erp/vouch-modify/unverified-dispatches | 未审核发货单 | erp-vouchmodify |
+| GET | /api/erp/vouch-modify/dispatch/{dlcode} | 发货单详情 | erp-vouchmodify |
+| GET | /api/erp/vouch-modify/orders/{soid}/has-verified-dispatches | 检查已审核发货单 | erp-vouchmodify |
+| PUT | /api/erp/vouch-modify/order/customer | 修改订单客户 | erp-vouchmodify |
+| PUT | /api/erp/vouch-modify/dispatch/customer | 修改发货单客户 | erp-vouchmodify |
+| PUT | /api/erp/vouch-modify/dispatch/date | 修改发货单日期 | erp-vouchmodify |
+| PUT | /api/erp/vouch-modify/dispatch/date/batch | 批量修改日期 | erp-vouchmodify |
+| PUT | /api/erp/vouch-modify/dispatch/customer/batch | 批量修改客户 | erp-vouchmodify |
+| GET | /api/erp/vouch-modify/customer-ref/{code} | 客户参照验证 | erp-vouchmodify |
+| GET | /api/erp/vouch-modify/logs | 操作日志查询 | erp-vouchmodify |
+| GET | /api/erp/vouch-modify/salespersons | 业务员列表 | erp-vouchmodify |
+
+## ERP 报表管理模块
+
+基础路径：`/api/erp/reports`
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/erp/reports/categories | 报表分类列表 | erp-report |
+| POST | /api/erp/reports/categories | 新增分类 | erp-report |
+| PUT | /api/erp/reports/categories/{id} | 编辑分类 | erp-report |
+| DELETE | /api/erp/reports/categories/{id} | 删除分类 | erp-report |
+| GET | /api/erp/reports | 报表列表 | erp-report |
+| GET | /api/erp/reports/{id} | 报表详情 | erp-report |
+| POST | /api/erp/reports | 新增报表 | erp-report |
+| PUT | /api/erp/reports/{id} | 编辑报表 | erp-report |
+| DELETE | /api/erp/reports/{id} | 删除报表 | erp-report |
+| POST | /api/erp/reports/{id}/execute | 执行报表 | erp-report |
+| POST | /api/erp/reports/preview | 预览报表 | erp-report |
+| POST | /api/erp/reports/{id}/export | 导出报表 | erp-report |
+| GET | /api/erp/reports/bookmarks | 书签列表 | erp-report |
+| POST | /api/erp/reports/bookmarks/{reportId} | 添加书签 | erp-report |
+| GET | /api/erp/reports/datasources | 数据源列表 | erp-report |
+| POST | /api/erp/reports/datasources | 新增数据源 | erp-report |
+| POST | /api/erp/reports/datasources/test | 测试数据源 | erp-report |
+| GET | /api/erp/reports/permissions | 报表权限列表 | erp-report |
+| POST | /api/erp/reports/permissions | 设置报表权限 | erp-report |
+| GET | /api/erp/reports/pivot-views | 透视表视图列表 | erp-report |
+| POST | /api/erp/reports/pivot-views | 保存透视表视图 | erp-report |
+| GET | /api/erp/reports/table-views | 表格视图列表 | erp-report |
+| POST | /api/erp/reports/table-views | 保存表格视图 | erp-report |
+
+## ERP 设置模块
+
+基础路径：`/api/erp/settings`
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/erp/settings/datasources | 数据源列表 | erp-settings |
+| POST | /api/erp/settings/datasources | 新增数据源 | erp-settings |
+| PUT | /api/erp/settings/datasources/{id} | 编辑数据源 | erp-settings |
+| GET | /api/erp/settings/salespersons | 业务员映射列表 | erp-settings |
+| POST | /api/erp/settings/salespersons | 新增业务员映射 | erp-settings |
+| DELETE | /api/erp/settings/salespersons/{id} | 删除业务员映射 | erp-settings |
+
+## OA审批/签呈模块
+
+基础路径：`/api/oa/sign-forms`
+
+### 模板管理
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/oa/sign-templates | 模板列表 | oa-signform:template |
+| GET | /api/oa/sign-templates/{code} | 模板详情 | oa-signform:template |
+| POST | /api/oa/sign-templates | 创建模板 | oa-signform:template |
+| PUT | /api/oa/sign-templates/{code} | 更新模板 | oa-signform:template |
+| DELETE | /api/oa/sign-templates/{code} | 删除模板 | oa-signform:template |
+
+### 签呈 CRUD
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/oa/sign-forms | 签呈列表（分页+过滤） | oa-signform:view |
+| GET | /api/oa/sign-forms/{id} | 签呈详情 | oa-signform:view |
+| POST | /api/oa/sign-forms | 创建签呈 | oa-signform:create |
+| PUT | /api/oa/sign-forms/{id} | 编辑签呈（仅草稿） | oa-signform:create |
+| DELETE | /api/oa/sign-forms/{id} | 删除签呈（仅草稿） | oa-signform:delete |
+
+### 审批流程
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| POST | /api/oa/sign-forms/{id}/submit | 提交审批 | oa-signform:create |
+| POST | /api/oa/sign-forms/{id}/approve | 审批通过 | oa-signform:approve |
+| POST | /api/oa/sign-forms/{id}/reject | 驳回 | oa-signform:approve |
+| POST | /api/oa/sign-forms/{id}/withdraw | 撤回 | oa-signform:create |
+| POST | /api/oa/sign-forms/{id}/paper-result | 录入纸质审批结果 | oa-signform:approve |
+
+### ERP 参照
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | /api/oa/sign-forms/erp/products | 商品(存货)参照 |
+| GET | /api/oa/sign-forms/erp/customers | 客户参照 |
+| GET | /api/oa/sign-forms/erp/orders/{code} | 订单查询 |
+| GET | /api/oa/sign-forms/erp/orders/{code}/quota | 订单配额查询 |
+| GET | /api/oa/sign-forms/erp/price-policy | 价格策略查询 |
+
+### 联系人映射
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | /api/oa/sign-contact-mappings | 映射列表 |
+| GET | /api/oa/sign-contact-mappings/available-employees | 可选员工列表 |
+| POST | /api/oa/sign-contact-mappings | 添加映射 |
+| DELETE | /api/oa/sign-contact-mappings/{id} | 删除映射 |
+
+### 打印模板
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | /api/oa/print-templates | 打印模板列表 |
+| GET | /api/oa/print-templates/default | 默认打印模板 |
+| POST | /api/oa/print-templates | 创建打印模板 |
+| PUT | /api/oa/print-templates/{id} | 更新打印模板 |
+| DELETE | /api/oa/print-templates/{id} | 删除打印模板 |
+| GET | /api/oa/print-templates/{id}/preview/{signFormId} | 打印预览渲染 |
+| POST | /api/oa/print-templates/{id}/print/{signFormId} | 记录打印日志 |
+| GET | /api/oa/print-logs/{signFormId} | 打印记录列表 |
+
+### 系统配置
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | /api/system/config | 所有系统配置 |
+| PUT | /api/system/config/{key} | 更新配置项 |
+| POST | /api/oa/sign-forms/reset-default-templates | 一键恢复默认模板 |
+
+## SignalR Hub
+
+| 路径 | 说明 |
+|------|------|
+| /hubs/import | 考勤导入进度推送（自动连接） |

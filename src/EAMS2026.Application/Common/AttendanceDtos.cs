@@ -38,12 +38,22 @@ public class AttendanceAllEmployeeRequest
     public DateTime? EndDate { get; set; }
 }
 
-public class AttendanceSyncEmployeesResponse
+// ========== 基础员工同步响应（所有数据源通用） ==========
+public class SyncEmployeesResponse
 {
     public int SyncedCount { get; set; }
-    public int UpdatedCount { get; set; }
     public int TotalCount { get; set; }
 }
+
+/// <summary>
+/// HWATT 员工同步响应 - 在基础响应上增加 UpdatedCount
+/// </summary>
+public class AttendanceSyncEmployeesResponse : SyncEmployeesResponse
+{
+    public int UpdatedCount { get; set; }
+}
+
+// ========== 打卡记录同步 DTOs（HWATT/钉钉通用） ==========
 
 public class AttendanceSyncCardRecordsResponse
 {
@@ -56,24 +66,7 @@ public class AttendanceCardRecordsSyncRequest
     public DateTime? EndDate { get; set; }
 }
 
-// ========== 钉钉数据导入 DTOs ==========
-
-public class DingTalkSyncEmployeesResponse
-{
-    public int SyncedCount { get; set; }
-    public int TotalCount { get; set; }
-}
-
-public class DingTalkSyncCardRecordsResponse
-{
-    public int SyncedCount { get; set; }
-}
-
-public class DingTalkCardRecordsSyncRequest
-{
-    public DateTime? StartDate { get; set; }
-    public DateTime? EndDate { get; set; }
-}
+// ========== 钉钉数据导入 DTOs（独有） ==========
 
 public class DingTalkImportRecordRequest
 {

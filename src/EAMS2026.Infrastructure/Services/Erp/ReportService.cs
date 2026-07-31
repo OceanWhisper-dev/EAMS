@@ -1478,7 +1478,7 @@ public class ReportService : IReportService
         if (roleIds.Count > 0)
         {
             var roles = await conn.QueryAsync<(long Id, string Name)>(
-                "SELECT id, name FROM sys_roles WHERE id IN @Ids AND is_deleted = FALSE",
+                "SELECT id, name FROM sys_roles WHERE id = ANY(@Ids) AND is_deleted = FALSE",
                 new { Ids = roleIds });
             foreach (var (id, name) in roles)
                 roleDict[id] = name;
@@ -1496,7 +1496,7 @@ public class ReportService : IReportService
             var users = await conn.QueryAsync<(long Id, string Name)>(
                 "SELECT u.id, COALESCE(e.name, u.username) AS name FROM sys_users u " +
                 "LEFT JOIN sys_employees e ON u.employee_id = e.id " +
-                "WHERE u.id IN @Ids AND u.is_deleted = FALSE",
+                "WHERE u.id = ANY(@Ids) AND u.is_deleted = FALSE",
                 new { Ids = userIds });
             foreach (var (id, name) in users)
                 userDict[id] = name;

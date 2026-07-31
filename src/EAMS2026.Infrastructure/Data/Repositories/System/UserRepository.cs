@@ -31,11 +31,8 @@ public class UserRepository : IUserRepository
         try
         {
             await conn.ExecuteAsync("DELETE FROM sys_user_roles WHERE user_id = @UserId", new { UserId = userId }, tx);
-            foreach (var roleId in roleIds)
-            {
-                await conn.ExecuteAsync("INSERT INTO sys_user_roles (user_id, role_id) VALUES (@UserId, @RoleId)",
-                    new { UserId = userId, RoleId = roleId }, tx);
-            }
+            await conn.ExecuteAsync("INSERT INTO sys_user_roles (user_id, role_id) VALUES (@UserId, @RoleId)",
+                roleIds.Select(r => new { UserId = userId, RoleId = r }), tx);
             tx.Commit();
             return true;
         }

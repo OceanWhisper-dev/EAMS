@@ -3,6 +3,17 @@ import { ref, computed } from 'vue'
 import request from '@/utils/request'
 import { useTabsStore } from './tabs'
 
+/** 登录接口返回数据格式 */
+interface LoginResponse {
+  token: string
+  username: string
+  employeeName?: string
+  userId: number
+  roles: string[]
+  permissions: string[]
+  forceChangePassword: boolean
+}
+
 /**
  * 认证状态管理 Store。
  * 管理用户登录状态、Token、角色和权限信息。
@@ -53,8 +64,11 @@ export const useAuthStore = defineStore('auth', () => {
   async function login(loginData: { username: string; password: string }) {
     // 登录前清空旧会话的标签页，避免新用户看到旧标签
     useTabsStore().reset()
-    const res = await request.post('/auth/login', loginData)
-    const { data } = res as any
+    const res = await request.post<LoginResponse>('/auth/login', loginData)
+    // ⚠️ 修复警示：拦截器返回 { success, data, message } 包装，必须取 res.data 才是登录响应本体。
+    // 曾误改为 `res as unknown as LoginResponse`（把包装整体当数据），导致 token 取到 undefined、登录后不跳转，已回退修复。
+    // 此处勿再改回整体断言写法。
+    const data = res.data
     token.value = data.token
     username.value = data.username
     employeeName.value = data.employeeName || ''

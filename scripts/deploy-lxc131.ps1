@@ -1,10 +1,10 @@
-<#
+﻿<#
 .SYNOPSIS
     Deploy lxc131 (192.168.101.31) - .NET API
 .DESCRIPTION
     Backup current API -> deploy new version -> restart service -> verify.
 .PARAMETER PublishDir
-    Publish directory, default publish/v0.4.260618
+    Publish directory, default publish/v0.4.2026.0630
 .PARAMETER Host
     Target server IP, default 192.168.101.31
 .PARAMETER ApiPath
@@ -19,13 +19,13 @@
     Auto-accept host keys
 .EXAMPLE
     .\scripts\deploy-lxc131.ps1
-    .\scripts\deploy-lxc131.ps1 -PublishDir "publish/v0.5.260701"
+    .\scripts\deploy-lxc131.ps1 -PublishDir "publish/v0.5.2026.0701"
 .NOTES
     Requires PuTTY (plink.exe + pscp.exe), auto-download if missing.
 #>
 
 param(
-    [string]$PublishDir = "D:\Codes\Projects\eams2026\publish\v0.4.2026.0624",
+    [string]$PublishDir = "D:\Codes\Projects\eams2026\publish\v0.4.2026.0630",
     [string]$Hostname = "192.168.101.31",
     [string]$ApiPath = "/var/www/eams/api",
     [string]$ServiceName = "eams-api",
@@ -120,8 +120,8 @@ if ($testStr -match "^OK$") {
 } elseif ($testStr -match "host key is not cached") {
     Write-Step "Host key not cached, auto-accepting..." "WARN"
     $hostKey = $null
-    if ($testStr -match "ssh-\S+\s+\d+\s+(SHA256:\S+)") { $hostKey = "ssh-ed25519 255 " + $Matches[1] }
-    elseif ($testStr -match "SHA256:\S+") { $hostKey = "ssh-ed25519 255 " + $Matches[0] }
+    if ($testStr -match "ssh-\S+\s+\d+\s+(SHA256:\S+)") { $hostKey = $Matches[1] }
+    elseif ($testStr -match "SHA256:\S+") { $hostKey = $Matches[0] }
     elseif ($testStr -match "(ssh-\S+\s+\d+\s+\S+)") { $hostKey = $Matches[1] }
     if ($hostKey) {
         Write-Step "Key fingerprint: $hostKey" "INFO"
@@ -136,49 +136,55 @@ if ($testStr -match "^OK$") {
     Write-Step "Connection failed" "ERROR"; Write-Host "plink output: $test" -ForegroundColor Red; exit 1
 }
 
-# --- Step 1: Backup ---
+# --- Step 1: Backup + create target dir (combined) ---
 $backupSuffix = (Get-Date -Format "yyyyMMdd_HHmmss")
 $backupDir = "$($Config.BackupRoot)/api_$backupSuffix"
 
-Write-Step "Step 1/5: Backup current API -> $backupDir" "HEADER"
-Invoke-Ssh "if [ -d $ApiPath ]; then mkdir -p $($Config.BackupRoot) && cp -r $ApiPath $backupDir && echo 'BACKUP_OK'; else echo 'NO_EXIST'; fi" 2>&1 | ForEach-Object {
-    if ($_ -match "BACKUP_OK") { Write-Step "Backup done" "OK" }
-    elseif ($_ -match "NO_EXIST") { Write-Step "Remote dir not exist, skip backup" "WARN" }
-}
+Write-Step "Step 1/5: Backup current API + prepare target dir" "HEADER"
+$setupResult = Invoke-Ssh @"
+mkdir -p $($Config.BackupRoot)
+if [ -d $ApiPath ]; then
+  cp -r $ApiPath $backupDir && echo 'BACKUP_OK'
+else
+  echo 'NO_EXIST'
+fi
+mkdir -p $ApiPath/logs && echo 'DIR_OK'
+"@
+$setupLines = $setupResult -join "`n"
+if ($setupLines -match "BACKUP_OK") { Write-Step "Backup done → $backupDir" "OK" }
+elseif ($setupLines -match "NO_EXIST") { Write-Step "Remote dir not exist, skip backup" "WARN" }
 
-# --- Step 2: Create target dir ---
-Write-Step "Step 2/5: Create target directory" "HEADER"
-Invoke-Ssh "mkdir -p $ApiPath/logs" | Out-Null
+# --- Step 2: Transfer files (preserve production config) ---
+Write-Step "Step 2/5: Transfer API files (preserving production config)" "HEADER"
 
-# --- Step 3: Transfer files (preserve production config) ---
-Write-Step "Step 3/5: Transfer API files (preserving production config)" "HEADER"
+# Backup production appsettings.json before overwriting (合并检测+备份为一次 SSH)
+$hasProdCfg = Invoke-Ssh @"
+if [ -f $ApiPath/appsettings.json ]; then
+  cp $ApiPath/appsettings.json /tmp/appsettings.json.prod.bak && echo 'HAS_CFG'
+else
+  echo 'NO_CFG'
+fi
+"@
 
-# Backup production appsettings.json before overwriting
-$hasProdCfg = Invoke-Ssh "test -f $ApiPath/appsettings.json && echo YES"
-if ($hasProdCfg -eq "YES") {
-    Write-Step "Backing up production appsettings.json..." "INFO"
-    Invoke-Ssh "cp $ApiPath/appsettings.json /tmp/appsettings.json.prod.bak" | Out-Null
-    Write-Step "Production appsettings.json backed up" "OK"
-}
+$hasCfgLine = ($hasProdCfg -join "`n")
+$hasCfg = $hasCfgLine -match "HAS_CFG"
 
 Invoke-Scp -Recurse "$PublishDir/api/*" "$ApiPath/"
 if ($LASTEXITCODE -ne 0) {
-    # Try to restore backup if transfer failed
-    if ($hasProdCfg -eq "YES") { Invoke-Ssh "cp /tmp/appsettings.json.prod.bak $ApiPath/appsettings.json 2>/dev/null" | Out-Null }
+    if ($hasCfg) { Invoke-Ssh "cp /tmp/appsettings.json.prod.bak $ApiPath/appsettings.json 2>/dev/null" | Out-Null }
     Write-Step "Transfer failed" "ERROR"; exit 1
 }
 
-# Restore production appsettings.json
-if ($hasProdCfg -eq "YES") {
-    Invoke-Ssh "cp /tmp/appsettings.json.prod.bak $ApiPath/appsettings.json && rm -f /tmp/appsettings.json.prod.bak" | Out-Null
+# Restore production config + remove dev config (合并为一次 SSH)
+if ($hasCfg) {
+    $restoreResult = Invoke-Ssh @"
+cp /tmp/appsettings.json.prod.bak $ApiPath/appsettings.json && rm -f /tmp/appsettings.json.prod.bak && rm -f $ApiPath/appsettings.Development.json && echo 'RESTORE_OK'
+"@
     Write-Step "Production appsettings.json restored" "OK"
 } else {
+    Invoke-Ssh "rm -f $ApiPath/appsettings.Development.json" | Out-Null
     Write-Step "No existing appsettings.json found, using packaged version" "WARN"
-    Write-Step "  Please verify: plink root@${Hostname} -pw xxx cat $ApiPath/appsettings.json" "WARN"
 }
-
-# Remove development config from production
-Invoke-Ssh "rm -f $ApiPath/appsettings.Development.json" | Out-Null
 
 Write-Step "Files transferred (backup kept at $backupDir)" "OK"
 
@@ -212,19 +218,26 @@ Invoke-Scp $svcTemp "/etc/systemd/system/${ServiceName}.service"
 Remove-Item $svcTemp -Force
 $remoteCmd = "systemctl daemon-reload; systemctl enable " + $ServiceName + "; systemctl restart " + $ServiceName
 Invoke-Ssh $remoteCmd | Out-Null
-Start-Sleep -Seconds 2
-$svcStatus = Invoke-Ssh "systemctl is-active ${ServiceName}"
-if ($svcStatus -eq "active") { Write-Step "Service restarted and running" "OK" }
-else { Write-Step "Service status: $svcStatus (check logs)" "WARN" }
 
-# --- Step 5: Verify ---
+# --- Step 4+5: Verify service + port (combined retry loop) ---
 if (-not $SkipVerify) {
-    Write-Step "Step 5/5: Verify API is listening on port ${ApiPort}" "HEADER"
-    Start-Sleep -Seconds 3
-    $healthCmd = "ss -tlnp | grep " + $ApiPort + " | head -1"
-    $listening = Invoke-Ssh $healthCmd
-    if ($listening -match $ApiPort) { Write-Step "API is listening on port ${ApiPort}" "OK" }
-    else { Write-Step "API not listening yet (check logs)" "WARN" }
+    Write-Step "Step 4/5: Verify service is running and port ${ApiPort} is listening" "HEADER"
+    $maxRetries = 8
+    $verified = $false
+    for ($i = 1; $i -le $maxRetries; $i++) {
+        $checkResult = Invoke-Ssh ("if systemctl is-active " + $ServiceName + " >/dev/null 2>&1; then echo 'SVC_ACTIVE'; ss -tlnp 2>/dev/null | grep -q ':" + $ApiPort + " ' && echo 'PORT_OK' || echo 'PORT_PENDING'; else echo 'SVC_PENDING'; fi")
+        $checkLines = $checkResult -join "`n"
+        $svcOk = $checkLines -match "SVC_ACTIVE"
+        $portOk = $checkLines -match "PORT_OK"
+        if ($svcOk -and $portOk) {
+            Write-Step "  Service running" "OK"
+            Write-Step "  API listening on port ${ApiPort}" "OK"
+            $verified = $true
+            break
+        }
+        if ($i -lt $maxRetries) { Start-Sleep -Milliseconds 1000 }
+    }
+    if (-not $verified) { Write-Step "  Service status: check manually (journalctl -u ${ServiceName})" "WARN" }
 }
 
 # --- Done ---

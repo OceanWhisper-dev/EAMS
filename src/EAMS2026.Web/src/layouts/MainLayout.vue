@@ -176,7 +176,47 @@
             </el-menu-item>
           </el-sub-menu>
         </el-sub-menu>
+        <!-- OA（独立顶级菜单） -->
+        <el-sub-menu index="/oa">
+          <template #title>
+            <el-icon><Edit /></el-icon>
+            <span>OA</span>
+          </template>
+          <el-sub-menu v-if="hasAnyPermission(['oa-signform:view','oa-signform:create','oa-signform:approve','oa-signform:delete','oa-signform:template'])" index="/oa/sign-forms">
+            <template #title>
+              <el-icon><Document /></el-icon>
+              <span>签呈</span>
+            </template>
+            <el-menu-item v-if="hasPermission('oa-signform:view')" index="/oa/sign-forms">
+              <el-icon><List /></el-icon>
+              <span>签呈列表</span>
+            </el-menu-item>
+            <el-sub-menu v-if="hasPermission('oa-signform:template')" index="/oa/sign-templates">
+              <template #title>
+                <el-icon><Setting /></el-icon>
+                <span>模板</span>
+              </template>
+              <el-menu-item index="/oa/sign-templates">
+                <el-icon><Setting /></el-icon>
+                <span>显示模板</span>
+              </el-menu-item>
+              <el-menu-item index="/oa/print-templates">
+                <el-icon><Printer /></el-icon>
+                <span>打印模板</span>
+              </el-menu-item>
+            </el-sub-menu>
+            <el-menu-item index="/oa/sign-contacts">
+              <el-icon><Avatar /></el-icon>
+              <span>联系人管理</span>
+            </el-menu-item>
+            <el-menu-item index="/oa/sign-settings">
+              <el-icon><Setting /></el-icon>
+              <span>默认值设置</span>
+            </el-menu-item>
+          </el-sub-menu>
+        </el-sub-menu>
       </el-menu>
+      <div class="sidebar-version">v0.5.2026.0730</div>
     </el-aside>
     <el-container>
       <el-header class="header">
@@ -247,7 +287,7 @@ import {
   OfficeBuilding, User, Avatar, Key, Lock, Notebook,
   Message, Promotion, Edit, Tools, Document, Monitor,
   Calendar, CollectionTag, Tickets, Clock, Sunny, Coin, Link,
-  DataAnalysis, List, Memo
+  DataAnalysis, List, Memo, Printer
 } from '@element-plus/icons-vue'
 
 const route = useRoute()
@@ -318,6 +358,16 @@ onUnmounted(() => {
 .sidebar .el-menu { flex: 1; overflow-y: auto; overflow-x: hidden; }
 .sidebar .el-menu::-webkit-scrollbar { width: 4px; }
 .sidebar .el-menu::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 2px; }
+.sidebar-version {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255,255,255,0.4);
+  font-size: 12px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  flex-shrink: 0;
+}
 .logo {
   height: 60px; display: flex; align-items: center; justify-content: center;
   color: #fff; font-size: 20px; font-weight: bold; letter-spacing: 2px;

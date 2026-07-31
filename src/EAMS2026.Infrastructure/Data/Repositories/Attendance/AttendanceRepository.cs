@@ -5,7 +5,7 @@ using EAMS2026.Infrastructure.Data;
 
 namespace EAMS2026.Infrastructure.Data.Repositories.Attendance;
 
-public class AttendanceRepository : IAttendanceRepository
+public partial class AttendanceRepository : IAttendanceRepository
 {
     private readonly DbConnectionFactory _connectionFactory;
 
@@ -54,6 +54,7 @@ public class AttendanceRepository : IAttendanceRepository
             sql += " AND ae.system_employee_id IN (SELECT id FROM sys_employees WHERE department_id = @DepartmentId AND is_deleted = FALSE)";
         sql += " ORDER BY r.s_date";
 
+        // 注意：StartDate/EndDate 传 string（而非 DateTime）是刻意的 —— 确保 PG 端做 DATE 比较时不受时间部分干扰
         return await conn.QueryAsync<AttendanceReport>(sql, new { EmployeeId = employeeId, StartDate = startDate.ToString("yyyy-MM-dd"), EndDate = endDate.ToString("yyyy-MM-dd"), DepartmentId = departmentId });
     }
 
@@ -142,15 +143,6 @@ public class AttendanceRepository : IAttendanceRepository
     {
         using var conn = _connectionFactory.CreateConnection();
         return await conn.ExecuteAsync("UPDATE attendance_employees SET is_deleted = TRUE, updated_at = NOW() WHERE id = @Id AND is_deleted = FALSE", new { Id = id }) > 0;
-    }
-
-    public async Task<int> SaveHwattCardRecordsAsync(IEnumerable<HwattCardRecordDto> records)
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"INSERT INTO attendance_hwatt_card_records (employee_id, card_time, card_type_id, dev_id, created_at)
-                    VALUES (@EmployeeId, @CardTime, @CardTypeId, @DevId, NOW())
-                    ON CONFLICT (employee_id, card_time) DO NOTHING";
-        return await conn.ExecuteAsync(sql, records);
     }
 
     public async Task<IEnumerable<AttendanceRecord>> GetRecordsAsync(long? employeeId, DateTime? startDate, DateTime? endDate, int page, int pageSize)
@@ -547,36 +539,6 @@ public class AttendanceRepository : IAttendanceRepository
         return await conn.ExecuteAsync("UPDATE attendance_fee_calculators SET is_deleted=TRUE WHERE id=@Id", new { Id = id }) > 0;
     }
 
-    public async Task<int> SaveHwattEmployeesAsync(IEnumerable<HwattEmployeeDto> employees)
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"INSERT INTO attendance_hwatt_employees (employee_id, employee_name, status, created_at, synced_at)
-                    VALUES (@EmployeeId, @EmployeeName, @Status, NOW(), NOW())
-                    ON CONFLICT (employee_id) DO UPDATE SET
-                        employee_name = EXCLUDED.employee_name,
-                        status = EXCLUDED.status,
-                        synced_at = NOW()";
-        return await conn.ExecuteAsync(sql, employees);
-    }
-
-    public async Task<IEnumerable<HwattEmployeeDto>> GetHwattEmployeesFromCacheAsync()
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"SELECT employee_id AS EmployeeId, employee_name AS EmployeeName, status AS Status, synced_at AS SyncedAt
-                    FROM attendance_hwatt_employees WHERE is_deleted = FALSE AND status = 1 ORDER BY employee_id";
-        return await conn.QueryAsync<HwattEmployeeDto>(sql);
-    }
-
-    public async Task<IEnumerable<HwattCardRecordDto>> GetCardRecordsFromCacheAsync(long employeeId, DateTime date)
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"SELECT employee_id AS EmployeeId, card_time AS CardTime, card_type_id AS CardTypeId, dev_id AS DevId
-                    FROM attendance_hwatt_card_records
-                    WHERE employee_id = @EmployeeId AND card_date = @Date::date AND is_deleted = FALSE
-                    ORDER BY card_time";
-        return await conn.QueryAsync<HwattCardRecordDto>(sql, new { EmployeeId = employeeId, Date = date });
-    }
-
     public async Task<IEnumerable<MergedCardRecordDto>> GetMergedCardRecordsAsync(long employeeId, DateTime date)
     {
         using var conn = _connectionFactory.CreateConnection();
@@ -610,83 +572,6 @@ public class AttendanceRepository : IAttendanceRepository
               AND cr2.work_date = @Date::date AND cr2.is_deleted = FALSE
             ORDER BY CardTime";
         return await conn.QueryAsync<MergedCardRecordDto>(sql, new { EmployeeId = employeeId, Date = date });
-    }
-
-    public async Task<IEnumerable<HwattCardRecordDto>> GetCardRecordsByDateRangeAsync(long employeeId, DateTime startDate, DateTime endDate)
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"SELECT employee_id AS EmployeeId, card_time AS CardTime, card_type_id AS CardTypeId, dev_id AS DevId
-                    FROM attendance_hwatt_card_records
-                    WHERE employee_id = @EmployeeId AND card_date >= @StartDate AND card_date <= @EndDate AND is_deleted = FALSE
-                    ORDER BY card_time";
-        return await conn.QueryAsync<HwattCardRecordDto>(sql, new { EmployeeId = employeeId, StartDate = startDate, EndDate = endDate });
-    }
-
-    public async Task<HwattEmployeeDto?> GetHwattEmployeeByIdAsync(long employeeId)
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"SELECT employee_id AS EmployeeId, employee_name AS EmployeeName, status AS Status, synced_at AS SyncedAt
-                    FROM attendance_hwatt_employees
-                    WHERE employee_id = @EmployeeId AND is_deleted = FALSE";
-        return await conn.QueryFirstOrDefaultAsync<HwattEmployeeDto>(sql, new { EmployeeId = employeeId });
-    }
-
-    // ========== 钉钉数据缓存表操作 ==========
-
-    public async Task<int> SaveDingTalkEmployeesAsync(IEnumerable<DingTalkEmployeeDto> employees)
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"INSERT INTO attendance_dingtalk_employees (user_id, user_name, department_id, department_name, status, created_at, synced_at)
-                    VALUES (@UserId, @UserName, @DepartmentId, @DepartmentName, @Status, NOW(), NOW())
-                    ON CONFLICT (user_id) DO UPDATE SET
-                        user_name = EXCLUDED.user_name,
-                        department_id = EXCLUDED.department_id,
-                        department_name = EXCLUDED.department_name,
-                        status = EXCLUDED.status,
-                        synced_at = NOW()";
-        return await conn.ExecuteAsync(sql, employees);
-    }
-
-    public async Task<IEnumerable<DingTalkEmployeeDto>> GetDingTalkEmployeesFromCacheAsync()
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"SELECT user_id AS UserId, user_name AS UserName, department_id AS DepartmentId,
-                           department_name AS DepartmentName, status AS Status
-                    FROM attendance_dingtalk_employees WHERE is_deleted = FALSE AND status = 1 ORDER BY user_id";
-        return await conn.QueryAsync<DingTalkEmployeeDto>(sql);
-    }
-
-    public async Task<int> SaveDingTalkCardRecordsAsync(IEnumerable<DingTalkCardRecordDto> records)
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"INSERT INTO attendance_dingtalk_card_records (user_id, user_name, work_date, check_time, check_type, time_result, base_check_time, source_type, created_at, synced_at)
-                    VALUES (@UserId, @UserName, @WorkDate::date, @CheckTime, @CheckType, @TimeResult, @BaseCheckTime, 'dingtalk', NOW(), NOW())
-                    ON CONFLICT (user_id, check_time) DO NOTHING";
-        return await conn.ExecuteAsync(sql, records);
-    }
-
-    public async Task<IEnumerable<DingTalkCardRecordDto>> GetDingTalkCardRecordsByDateRangeAsync(DateTime startDate, DateTime endDate)
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"SELECT user_id AS UserId, user_name AS UserName, work_date AS WorkDate,
-                           check_time AS CheckTime, check_type AS CheckType, time_result AS TimeResult,
-                           base_check_time AS BaseCheckTime
-                    FROM attendance_dingtalk_card_records
-                    WHERE work_date >= @StartDate::date AND work_date <= @EndDate::date AND is_deleted = FALSE
-                    ORDER BY user_id, check_time";
-        return await conn.QueryAsync<DingTalkCardRecordDto>(sql, new { StartDate = startDate, EndDate = endDate });
-    }
-
-    public async Task<IEnumerable<DingTalkCardRecordDto>> GetDingTalkCardRecordsByEmployeeAsync(string userId, DateTime startDate, DateTime endDate)
-    {
-        using var conn = _connectionFactory.CreateConnection();
-        var sql = @"SELECT user_id AS UserId, user_name AS UserName, work_date AS WorkDate,
-                           check_time AS CheckTime, check_type AS CheckType, time_result AS TimeResult,
-                           base_check_time AS BaseCheckTime
-                    FROM attendance_dingtalk_card_records
-                    WHERE user_id = @UserId AND work_date >= @StartDate::date AND work_date <= @EndDate::date AND is_deleted = FALSE
-                    ORDER BY work_date, check_time";
-        return await conn.QueryAsync<DingTalkCardRecordDto>(sql, new { UserId = userId, StartDate = startDate, EndDate = endDate });
     }
 
     public async Task<(IEnumerable<CardRecordDto> Items, int TotalCount)> GetCardRecordsAsync(

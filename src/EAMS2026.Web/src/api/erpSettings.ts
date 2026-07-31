@@ -1,4 +1,4 @@
-import request from '@/utils/request'
+import { api } from '@/utils/request'
 
 /**
  * ERP 设置 API
@@ -8,10 +8,10 @@ import request from '@/utils/request'
 export const erpSettingsApi = {
   // ===== 数据源 =====
   getDataSources() {
-    return request.get('/erp/settings/datasources')
+    return api.get('/erp/settings/datasources')
   },
   getDataSource(id: number) {
-    return request.get(`/erp/settings/datasources/${id}`)
+    return api.get(`/erp/settings/datasources/${id}`)
   },
   addDataSource(data: {
     name: string
@@ -22,21 +22,21 @@ export const erpSettingsApi = {
     sortOrder?: number
     isEnabled?: boolean
   }) {
-    return request.post('/erp/settings/datasources', data)
+    return api.post('/erp/settings/datasources', data)
   },
   updateDataSource(id: number, data: Record<string, any>) {
-    return request.put(`/erp/settings/datasources/${id}`, data)
+    return api.put(`/erp/settings/datasources/${id}`, data)
   },
   deleteDataSource(id: number) {
-    return request.delete(`/erp/settings/datasources/${id}`)
+    return api.delete(`/erp/settings/datasources/${id}`)
   },
   testDataSource(data: { dbType: string; connectionString: string }) {
-    return request.post('/erp/settings/datasources/test', data)
+    return api.post('/erp/settings/datasources/test', data)
   },
 
   // ===== 业务员映射 =====
   getSalespersonMappings() {
-    return request.get('/erp/settings/salespersons/mappings')
+    return api.get('/erp/settings/salespersons/mappings')
   },
   saveSalespersonMapping(data: {
     employeeId: number
@@ -44,17 +44,17 @@ export const erpSettingsApi = {
     salespersonName: string
     type?: string
   }) {
-    return request.post('/erp/settings/salespersons/mappings', data)
+    return api.post('/erp/settings/salespersons/mappings', data)
   },
   deleteSalespersonMapping(employeeId: number) {
-    return request.delete(`/erp/settings/salespersons/mappings/${employeeId}`)
+    return api.delete(`/erp/settings/salespersons/mappings/${employeeId}`)
   },
   getCurrentSalesperson() {
-    return request.get('/erp/settings/salespersons/current')
+    return api.get('/erp/settings/salespersons/current')
   },
 
   // ===== 业务员列表（从映射表读取，供下拉框使用）=====
   getSalespersons() {
-    return request.get('/erp/settings/salespersons')
+    return api.get('/erp/settings/salespersons')
   }
 }

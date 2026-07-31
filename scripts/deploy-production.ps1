@@ -35,7 +35,7 @@
 #>
 
 param(
-    [string]$PublishDir = "publish/v0.4.260618",
+    [string]$PublishDir = "publish/v0.4.2026.0630",
     [switch]$Lxc137Only,
     [switch]$Lxc131Only,
     [switch]$Lxc132Only,
@@ -64,7 +64,7 @@ if (-not $PSBoundParameters.ContainsKey('PublishDir')) {
 
 Clear-Host
 Write-Host "================================================================" -ForegroundColor Cyan
-Write-Host "  EAMS2026 一键生产部署 v0.4.260618 - 串联脚本" -ForegroundColor Cyan
+Write-Host "  EAMS2026 一键生产部署 v0.4.2026.0630 - 串联脚本" -ForegroundColor Cyan
 Write-Host "  发布包: $PublishDir" -ForegroundColor Cyan
 Write-Host "================================================================" -ForegroundColor Cyan
 Write-Host ""

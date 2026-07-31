@@ -31,11 +31,8 @@ public class RoleRepository : IRoleRepository
         try
         {
             await conn.ExecuteAsync("DELETE FROM sys_role_permissions WHERE role_id = @RoleId", new { RoleId = roleId }, tx);
-            foreach (var permissionId in permissionIds)
-            {
-                await conn.ExecuteAsync("INSERT INTO sys_role_permissions (role_id, permission_id) VALUES (@RoleId, @PermissionId)",
-                    new { RoleId = roleId, PermissionId = permissionId }, tx);
-            }
+            await conn.ExecuteAsync("INSERT INTO sys_role_permissions (role_id, permission_id) VALUES (@RoleId, @PermissionId)",
+                permissionIds.Select(p => new { RoleId = roleId, PermissionId = p }), tx);
             tx.Commit();
             return true;
         }

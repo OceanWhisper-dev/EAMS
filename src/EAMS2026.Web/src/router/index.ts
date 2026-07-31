@@ -3,6 +3,15 @@ import type { RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 /**
+ * 将 base64url 转为标准 base64（JWT 使用 base64url，atob 只支持标准 base64）
+ */
+function base64UrlDecode(str: string): string {
+  str = str.replace(/-/g, '+').replace(/_/g, '/')
+  while (str.length % 4) str += '='
+  return str
+}
+
+/**
  * 检查 JWT Token 是否已过期。
  * 解析 Token 的 payload（Base64 编码的 JSON），比对 exp 字段与当前时间。
  *
@@ -11,7 +20,7 @@ import { useAuthStore } from '@/stores/auth'
  */
 function isTokenExpired(token: string): boolean {
   try {
-    const payload = JSON.parse(atob(token.split('.')[1]))
+    const payload = JSON.parse(atob(base64UrlDecode(token.split('.')[1])))
     const now = Math.floor(Date.now() / 1000)
     return payload.exp && payload.exp < now
   } catch {
@@ -198,58 +207,116 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'erp/vouch-date',
         name: 'ErpVouchModifyDate',
-        component: () => import('@/views/erp/VouchModifyDate.vue'),
+        component: () => import('@/views/erp/VouchModify/VouchModifyDate.vue'),
         meta: { title: '发货日期修改', icon: 'Calendar' }
       },
       {
         path: 'erp/vouch-order',
         name: 'ErpVouchModifyOrder',
-        component: () => import('@/views/erp/VouchModifyOrder.vue'),
+        component: () => import('@/views/erp/VouchModify/VouchModifyOrder.vue'),
         meta: { title: '订单客户修改', icon: 'Tickets' }
       },
       {
         path: 'erp/vouch-dispatch',
         name: 'ErpVouchModifyDispatch',
-        component: () => import('@/views/erp/VouchModifyDispatch.vue'),
+        component: () => import('@/views/erp/VouchModify/VouchModifyDispatch.vue'),
         meta: { title: '发货单客户修改', icon: 'Tickets' }
       },
       {
         path: 'erp/vouch-log',
         name: 'ErpVouchModifyLog',
-        component: () => import('@/views/erp/VouchModifyLog.vue'),
+        component: () => import('@/views/erp/VouchModify/VouchModifyLog.vue'),
         meta: { title: '修改日志', icon: 'DocumentChecked' }
       },
       // ===== ERP辅助 - 报表管理 =====
       {
         path: 'erp/reports',
         name: 'ReportList',
-        component: () => import('@/views/report/ReportList.vue'),
+        component: () => import('@/views/erp/report/ReportList.vue'),
         meta: { title: '报表列表', icon: 'List' }
       },
       {
         path: 'erp/reports/designer/:id?',
         name: 'ReportDesigner',
-        component: () => import('@/views/report/ReportDesigner.vue'),
+        component: () => import('@/views/erp/report/ReportDesigner.vue'),
         meta: { title: '报表设计', icon: 'Edit' }
       },
       {
         path: 'erp/reports/view/:id',
         name: 'ReportViewer',
-        component: () => import('@/views/report/ReportViewer.vue'),
+        component: () => import('@/views/erp/report/ReportViewer.vue'),
         meta: { title: '报表查看', icon: 'View' }
       },
       // ===== ERP辅助 - 设置 =====
       {
         path: 'erp/settings/datasources',
         name: 'ErpSettingsDatasources',
-        component: () => import('@/views/report/DataSourceManage.vue'),
+        component: () => import('@/views/erp/report/DataSourceManage.vue'),
         meta: { title: '数据源配置', icon: 'Coin' }
       },
       {
         path: 'erp/settings/salespersons',
         name: 'ErpSettingsSalespersons',
-        component: () => import('@/views/report/SalespersonMap.vue'),
+        component: () => import('@/views/erp/report/SalespersonMap.vue'),
         meta: { title: '业务员对照', icon: 'Avatar' }
+      },
+      // ===== 签呈审批系统 =====
+      {
+        path: 'oa/sign-forms',
+        name: 'SignFormList',
+        component: () => import('@/views/oa/SignForm/SignFormList.vue'),
+        meta: { title: '签呈列表', icon: 'Document' }
+      },
+      {
+        path: 'oa/sign-forms/create',
+        name: 'SignFormCreate',
+        component: () => import('@/views/oa/SignForm/SignFormEdit.vue'),
+        meta: { title: '新建签呈', icon: 'Edit' }
+      },
+      {
+        path: 'oa/sign-forms/:id/edit',
+        name: 'SignFormEdit',
+        component: () => import('@/views/oa/SignForm/SignFormEdit.vue'),
+        meta: { title: '编辑签呈', icon: 'Edit' }
+      },
+      {
+        path: 'oa/sign-forms/:id',
+        name: 'SignFormDetail',
+        component: () => import('@/views/oa/SignForm/SignFormDetail.vue'),
+        meta: { title: '签呈详情', icon: 'View' }
+      },
+      // ===== 签呈模板 =====
+      {
+        path: 'oa/sign-templates',
+        name: 'SignFormTemplateList',
+        component: () => import('@/views/oa/SignForm/SignFormTemplateList.vue'),
+        meta: { title: '显示模板', icon: 'Setting' }
+      },
+      {
+        path: 'oa/sign-templates/designer/:templateCode?',
+        name: 'TemplateDesigner',
+        component: () => import('@/views/oa/SignForm/TemplateDesigner.vue'),
+        meta: { title: '模板设计器', icon: 'Edit' }
+      },
+      {
+        path: 'oa/print-templates',
+        name: 'PrintTemplateList',
+        component: () => import('@/views/oa/SignForm/PrintTemplateManage.vue'),
+        meta: { title: '打印模板', icon: 'Printer' }
+      },
+      // ===== 签呈联系人管理 =====
+      {
+        path: 'oa/sign-contacts',
+        name: 'SignFormContactManage',
+        component: () => import('@/views/oa/SignForm/SignFormContactMappingManage.vue'),
+        meta: { title: '联系人映射', icon: 'Avatar' }
+      },
+      // ===== 签呈默认值设置 =====
+      {
+        path: 'oa/sign-settings',
+        name: 'SignFormSettings',
+        component: () => import('@/views/oa/SignForm/SignFormSettings.vue'),
+        meta: { title: '默认值设置', icon: 'Setting' }
       }
     ]
   }

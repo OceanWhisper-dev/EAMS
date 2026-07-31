@@ -1,4 +1,4 @@
-import request from '@/utils/request'
+import { api, type ApiResult } from '@/utils/request'
 
 /* ---- 类型定义 ---- */
 
@@ -53,8 +53,10 @@ export interface ReportChart {
   reportId?: number
   title: string
   chartType: string
-  dataField: string
-  categoryField: string
+  /** 分类字段（X 轴），对应后端 xField */
+  xField: string
+  /** 数据字段 JSON 数组字符串，如 "["金额"]"，对应后端 yFields */
+  yFields: string
   width: number
   height: number
   options: string
@@ -155,204 +157,195 @@ export interface ReportExportRequest {
 
 export const reportApi = {
   // ===== 分类 =====
-  getCategories() {
-    return request.get('/reports/categories')
+  getCategories(): Promise<ApiResult<ReportCategory[]>> {
+    return api.get('/reports/categories')
   },
-  addCategory(data: { name: string; parentId?: number | null; sortOrder: number }) {
-    return request.post('/reports/categories', data)
+  addCategory(data: { name: string; parentId?: number | null; sortOrder: number }): Promise<ApiResult> {
+    return api.post('/reports/categories', data)
   },
-  updateCategory(id: number, data: { name: string; parentId?: number | null; sortOrder: number }) {
-    return request.put(`/reports/categories/${id}`, data)
+  updateCategory(id: number, data: { name: string; parentId?: number | null; sortOrder: number }): Promise<ApiResult> {
+    return api.put(`/reports/categories/${id}`, data)
   },
-  deleteCategory(id: number) {
-    return request.delete(`/reports/categories/${id}`)
+  deleteCategory(id: number): Promise<ApiResult> {
+    return api.delete(`/reports/categories/${id}`)
   },
 
   // ===== 报表CRUD =====
-  getReports(categoryId?: number) {
-    return request.get('/reports', { params: { categoryId } })
+  getReports(categoryId?: number): Promise<ApiResult<ReportDto[]>> {
+    return api.get('/reports', { params: { categoryId } })
   },
-  getReportDetail(id: number) {
-    return request.get(`/reports/${id}`)
+  getReportDetail(id: number): Promise<ApiResult<ReportDetailDto>> {
+    return api.get(`/reports/${id}`)
   },
-  addReport(data: ReportDetailDto) {
-    return request.post('/reports', data)
+  addReport(data: ReportDetailDto): Promise<ApiResult> {
+    return api.post('/reports', data)
   },
-  updateReport(id: number, data: ReportDetailDto) {
-    return request.put(`/reports/${id}`, data)
+  updateReport(id: number, data: ReportDetailDto): Promise<ApiResult> {
+    return api.put(`/reports/${id}`, data)
   },
-  deleteReport(id: number) {
-    return request.delete(`/reports/${id}`)
+  deleteReport(id: number): Promise<ApiResult> {
+    return api.delete(`/reports/${id}`)
   },
-  updateStatus(id: number, status: string) {
-    return request.patch(`/reports/${id}/status`, { status })
+  updateStatus(id: number, status: string): Promise<ApiResult> {
+    return api.patch(`/reports/${id}/status`, { status })
   },
 
   // ===== 执行 =====
-  executeReport(id: number, data: ReportExecuteRequest) {
-    return request.post(`/reports/${id}/execute`, data)
+  executeReport(id: number, data: ReportExecuteRequest): Promise<ApiResult<ReportExecuteResult>> {
+    return api.post(`/reports/${id}/execute`, data)
   },
-  previewReport(data: ReportPreviewRequest) {
-    return request.post('/reports/preview', data)
+  previewReport(data: ReportPreviewRequest): Promise<ApiResult> {
+    return api.post('/reports/preview', data)
   },
 
   // ===== 导出 =====
   exportReport(id: number, format: string, params?: Record<string, unknown>) {
-    return request.post(`/reports/${id}/export`, { format, params } satisfies ReportExportRequest, {
+    return api.post(`/reports/${id}/export`, { format, params } satisfies ReportExportRequest, {
       responseType: 'blob'
     })
   },
 
   // ===== 收藏 =====
   getBookmarks() {
-    return request.get('/reports/bookmarks')
+    return api.get('/reports/bookmarks')
   },
-  toggleBookmark(reportId: number) {
-    return request.post(`/reports/bookmarks/${reportId}`)
+  toggleBookmark(reportId: number): Promise<ApiResult<{ bookmarked: boolean }>> {
+    return api.post(`/reports/bookmarks/${reportId}`)
   },
 
   // ===== 数据源配置 =====
-  getDataSources() {
-    return request.get('/reports/datasources')
+  getDataSources(): Promise<ApiResult> {
+    return api.get('/reports/datasources')
   },
-  getDataSource(id: number) {
-    return request.get(`/reports/datasources/${id}`)
+  getDataSource(id: number): Promise<ApiResult> {
+    return api.get(`/reports/datasources/${id}`)
   },
   addDataSource(data: {
-    name: string
-    displayName: string
-    dbType: string
-    connectionString: string
-    description?: string
-    sortOrder: number
-    isEnabled: boolean
-  }) {
-    return request.post('/reports/datasources', data)
+    name: string; displayName: string; dbType: string; connectionString: string;
+    description?: string; sortOrder: number; isEnabled: boolean
+  }): Promise<ApiResult> {
+    return api.post('/reports/datasources', data)
   },
   updateDataSource(id: number, data: {
-    displayName: string
-    dbType: string
-    connectionString: string
-    description?: string
-    sortOrder: number
-    isEnabled: boolean
-  }) {
-    return request.put(`/reports/datasources/${id}`, data)
+    displayName: string; dbType: string; connectionString: string;
+    description?: string; sortOrder: number; isEnabled: boolean
+  }): Promise<ApiResult> {
+    return api.put(`/reports/datasources/${id}`, data)
   },
-  deleteDataSource(id: number) {
-    return request.delete(`/reports/datasources/${id}`)
+  deleteDataSource(id: number): Promise<ApiResult> {
+    return api.delete(`/reports/datasources/${id}`)
   },
-  testDataSource(data: { dbType: string; connectionString: string }) {
-    return request.post('/reports/datasources/test', data)
+  testDataSource(data: { dbType: string; connectionString: string }): Promise<ApiResult> {
+    return api.post('/reports/datasources/test', data)
   },
 
   // ===== 业务员 =====
-  getSalespersons(datasource?: string) {
-    return request.get('/reports/salespersons', { params: { datasource } })
+  getSalespersons(datasource?: string): Promise<ApiResult> {
+    return api.get('/reports/salespersons', { params: { datasource } })
   },
-  getCurrentSalesperson() {
-    return request.get('/reports/salespersons/current')
+  getCurrentSalesperson(): Promise<ApiResult> {
+    return api.get('/reports/salespersons/current')
   },
 
   // ===== 业务员映射管理 =====
-  getSalespersonMappings() {
-    return request.get('/reports/salespersons/mappings')
+  getSalespersonMappings(): Promise<ApiResult> {
+    return api.get('/reports/salespersons/mappings')
   },
-  saveSalespersonMapping(data: { employeeId: number; salespersonCode: string; salespersonName: string; type?: string }) {
-    return request.post('/reports/salespersons/mappings', data)
+  saveSalespersonMapping(data: { employeeId: number; salespersonCode: string; salespersonName: string; type?: string }): Promise<ApiResult> {
+    return api.post('/reports/salespersons/mappings', data)
   },
-  deleteSalespersonMapping(employeeId: number) {
-    return request.delete(`/reports/salespersons/mappings/${employeeId}`)
+  deleteSalespersonMapping(employeeId: number): Promise<ApiResult> {
+    return api.delete(`/reports/salespersons/mappings/${employeeId}`)
   },
 
   // ===== 报表权限管理 =====
   /** 获取报表权限列表 */
-  getReportPermissions(reportId: number) {
-    return request.get(`/reports/${reportId}/permissions`)
+  getReportPermissions(reportId: number): Promise<ApiResult<ReportPermission[]>> {
+    return api.get(`/reports/${reportId}/permissions`)
   },
   /** 检查当前用户是否有指定权限 */
-  checkPermission(reportId: number, accessType = 'manage') {
-    return request.get(`/reports/${reportId}/check-permission`, { params: { accessType } })
+  checkPermission(reportId: number, accessType = 'manage'): Promise<ApiResult> {
+    return api.get(`/reports/${reportId}/check-permission`, { params: { accessType } })
   },
   /** 获取可选用户/角色列表 */
-  getPrincipalOptions() {
-    return request.get('/reports/permissions/principals')
+  getPrincipalOptions(): Promise<ApiResult<PrincipalOption[]>> {
+    return api.get('/reports/permissions/principals')
   },
   /** 添加报表权限 */
-  setReportPermission(reportId: number, data: { principalType: string; principalId: number; accessType: string }) {
-    return request.post(`/reports/${reportId}/permissions`, data)
+  setReportPermission(reportId: number, data: { principalType: string; principalId: number; accessType: string }): Promise<ApiResult> {
+    return api.post(`/reports/${reportId}/permissions`, data)
   },
   /** 删除报表权限 */
-  deleteReportPermission(permissionId: number) {
-    return request.delete(`/reports/permissions/${permissionId}`)
+  deleteReportPermission(permissionId: number): Promise<ApiResult> {
+    return api.delete(`/reports/permissions/${permissionId}`)
   },
 
   // ===== 透视表配置 =====
   /** 获取透视表配置列表 */
   getPivotViews(reportId: number) {
-    return request.get(`/reports/${reportId}/pivots`)
+    return api.get(`/reports/${reportId}/pivots`)
   },
   /** 保存透视表配置 */
   savePivotView(data: SavePivotViewRequest) {
-    return request.post('/reports/pivots', data)
+    return api.post('/reports/pivots', data)
   },
   /** 删除透视表配置 */
   deletePivotView(id: number) {
-    return request.delete(`/reports/pivots/${id}`)
+    return api.delete(`/reports/pivots/${id}`)
   },
 
   // ===== 透视表共享管理 =====
   /** 获取共享目标列表 */
-  getShares(pivotViewId: number) {
-    return request.get(`/reports/pivots/${pivotViewId}/shares`)
+  getShares(pivotViewId: number): Promise<ApiResult<PivotViewShareDto[]>> {
+    return api.get(`/reports/pivots/${pivotViewId}/shares`)
   },
   /** 添加共享目标（指定用户或角色） */
-  addShare(pivotViewId: number, data: PivotViewShareTargetRequest) {
-    return request.post(`/reports/pivots/${pivotViewId}/shares`, data)
+  addShare(pivotViewId: number, data: PivotViewShareTargetRequest): Promise<ApiResult> {
+    return api.post(`/reports/pivots/${pivotViewId}/shares`, data)
   },
   /** 移除共享目标 */
-  removeShare(pivotViewId: number, shareId: number) {
-    return request.delete(`/reports/pivots/${pivotViewId}/shares/${shareId}`)
+  removeShare(pivotViewId: number, shareId: number): Promise<ApiResult> {
+    return api.delete(`/reports/pivots/${pivotViewId}/shares/${shareId}`)
   },
 
   // ===== 报表配置导入导出（仅管理员） =====
   /** 导出全部报表配置为 JSON 文件 */
   exportReportsConfig() {
-    return request.get('/reports/export-config', { responseType: 'blob' })
+    return api.get('/reports/export-config', { responseType: 'blob' })
   },
   /** 导入报表配置 JSON 文件 */
-  importReportsConfig(file: File) {
+  importReportsConfig(file: File): Promise<ApiResult> {
     const formData = new FormData()
     formData.append('file', file)
-    return request.post('/reports/import-config', formData, {
+    return api.post('/reports/import-config', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
   },
 
   // ===== 数据表视图格式配置（类似透视表样式保存/分享） =====
   /** 获取数据表视图列表 */
-  getTableViews(reportId: number) {
-    return request.get(`/reports/${reportId}/table-views`)
+  getTableViews(reportId: number): Promise<ApiResult<ReportTableViewDto[]>> {
+    return api.get(`/reports/${reportId}/table-views`)
   },
   /** 保存数据表视图 */
-  saveTableView(data: SaveTableViewRequest) {
-    return request.post('/reports/table-views', data)
+  saveTableView(data: SaveTableViewRequest): Promise<ApiResult> {
+    return api.post('/reports/table-views', data)
   },
   /** 删除数据表视图 */
-  deleteTableView(id: number) {
-    return request.delete(`/reports/table-views/${id}`)
+  deleteTableView(id: number): Promise<ApiResult> {
+    return api.delete(`/reports/table-views/${id}`)
   },
   /** 获取数据表视图共享列表 */
-  getTableViewShares(viewId: number) {
-    return request.get(`/reports/table-views/${viewId}/shares`)
+  getTableViewShares(viewId: number): Promise<ApiResult<TableViewShareDto[]>> {
+    return api.get(`/reports/table-views/${viewId}/shares`)
   },
   /** 添加共享目标 */
-  addTableViewShare(viewId: number, data: PivotViewShareTargetRequest) {
-    return request.post(`/reports/table-views/${viewId}/shares`, data)
+  addTableViewShare(viewId: number, data: PivotViewShareTargetRequest): Promise<ApiResult> {
+    return api.post(`/reports/table-views/${viewId}/shares`, data)
   },
   /** 移除共享目标 */
-  removeTableViewShare(viewId: number, shareId: number) {
-    return request.delete(`/reports/table-views/${viewId}/shares/${shareId}`)
+  removeTableViewShare(viewId: number, shareId: number): Promise<ApiResult> {
+    return api.delete(`/reports/table-views/${viewId}/shares/${shareId}`)
   }
 }
 
@@ -427,4 +420,22 @@ export interface TableViewShareDto {
   targetId: number
   targetName: string
   createdAt: string
+}
+
+/** 报表权限项 */
+export interface ReportPermission {
+  id: number
+  reportId: number
+  principalType: string
+  principalId: number
+  principalName: string
+  accessType: string
+  createdAt: string
+}
+
+/** 可授权的主体选项（角色/用户） */
+export interface PrincipalOption {
+  id: number
+  type: 'role' | 'user'
+  name: string
 }

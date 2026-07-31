@@ -17,6 +17,7 @@ export function openPrintWindow<T>(title: string, columns: PrintColumn<T>[], dat
 
   const rows = data.map(item => {
     const cells = columns.map(col => {
+      // col.value 为字符串时按动态属性名取值（打印列通用逻辑），无法静态推断键名，as any 为动态属性访问适配，暂不处理
       const val = typeof col.value === 'function' ? col.value(item) : (item as any)[col.value]
       const align = col.align === 'center' ? ' text-align: center;' : col.align === 'right' ? ' text-align: right;' : ''
       return `<td style="${align}">${val ?? ''}</td>`

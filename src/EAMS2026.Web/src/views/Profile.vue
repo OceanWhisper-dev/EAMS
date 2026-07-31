@@ -112,7 +112,8 @@ const saving = ref(false)
 const pwdRules = computed(() => {
   const rules: FormRules = {
     newPassword: [
-      { required: true, message: '请输入新密码' }
+      { required: true, message: '请输入新密码' },
+      { min: 3, message: '新密码长度不能少于3位', trigger: 'blur' }
     ],
     confirmPassword: [
       { required: true, message: '请再次输入新密码' },
@@ -165,6 +166,9 @@ async function handleChangePassword() {
     pwdForm.value = { oldPassword: '', newPassword: '', confirmPassword: '' }
     pwdDialogVisible.value = false
     authStore.clearForceChange()
+  } catch (e: any) {
+    // 已由 request.ts 响应拦截器统一弹出错误提示，此处不再重复弹窗
+    console.warn('[Profile] change-password error:', e?.response?.data || e)
   } finally { changingPwd.value = false }
 }
 

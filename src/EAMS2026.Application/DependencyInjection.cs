@@ -1,6 +1,7 @@
 using EAMS2026.Application.Common.Interfaces;
 using EAMS2026.Application.Common.Interfaces.Attendance;
 using EAMS2026.Application.Common.Interfaces.Erp;
+using EAMS2026.Application.Common.Interfaces.Oa;
 using EAMS2026.Application.Common.Interfaces.System;
 using EAMS2026.Application.Services;
 using EAMS2026.Application.Services.Attendance;
@@ -29,6 +30,12 @@ public static class DependencyInjection
         services.AddScoped<IAttendanceCalculationService, AttendanceCalculationService>();
         services.AddScoped<IDataPermissionService, DataPermissionService>();
         services.AddScoped<IVouchModifyService, VouchModifyService>();
+        services.AddScoped<ISignFormService, Application.Services.Oa.SignFormService>();
+        services.AddScoped<ISignFormTemplateService, Application.Services.Oa.SignFormTemplateService>();
+        services.AddScoped<ISignFormContactMappingService, Application.Services.Oa.SignFormContactMappingService>();
+        services.AddScoped<IOaPrintService, Application.Services.Oa.OaPrintService>();
+        services.AddScoped<ISignFormAttachmentService, Application.Services.Oa.SignFormAttachmentService>();
+        services.AddScoped<ISysConfigService, SysConfigService>();
 
         return services;
     }
