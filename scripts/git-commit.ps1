@@ -87,6 +87,146 @@ function Select-CommitType {
 }
 
 # ================================================================
+#  缓存配置与函数 — 脚本中断后可恢复
+# ================================================================
+$CacheFile = Join-Path $PSScriptRoot ".git-commit-cache.json"
+
+function Save-CommitCache {
+    param(
+        [string]$Subject,
+        [string]$CommitHash = "",
+        [string]$TargetRemote = "",
+        [string]$State = "committed"
+    )
+    $cache = @{
+        subject      = $Subject
+        commitHash   = $CommitHash
+        targetRemote = $TargetRemote
+        state        = $State
+        savedAt      = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+    }
+    $cache | ConvertTo-Json | Set-Content -Path $CacheFile -Encoding UTF8
+    Write-Step "已缓存提交状态: $CacheFile" "INFO"
+}
+
+function Load-CommitCache {
+    if (-not (Test-Path $CacheFile)) { return $null }
+    try {
+        return (Get-Content $CacheFile -Raw | ConvertFrom-Json)
+    } catch {
+        Write-Step "缓存文件损坏，已忽略: $_" "WARN"
+        return $null
+    }
+}
+
+function Clear-CommitCache {
+    if (Test-Path $CacheFile) {
+        Remove-Item $CacheFile -Force
+        Write-Step "已清除缓存" "OK"
+    }
+}
+
+# 状态显示映射
+$StateNames = @{
+    committed = "已提交未推送"
+    pushed    = "已推送"
+    aborted   = "中断"
+}
+
+# ================================================================
+#  推送流程（独立函数，供正常流程与缓存恢复共用）
+# ================================================================
+function Invoke-PushFlow {
+    param([string]$InitialRemote = "")
+
+    # 检查是否有远程仓库
+    $remotes = git remote
+    if (-not $remotes) {
+        Write-Step "未配置远程仓库，跳过推送" "INFO"
+        return
+    }
+
+    if (-not $NoPush) {
+        $pushChoice = Read-Host "  是否推送到远程仓库? (y/N)"
+        if ($pushChoice -notmatch '^[yY]') {
+            Write-Step "已跳过推送，可稍后手动执行 git push" "INFO"
+            return
+        }
+    } else {
+        Write-Step "已指定 -NoPush，跳过推送" "INFO"
+        return
+    }
+
+    $currentBranch = git branch --show-current
+
+    # 显示远程列表让用户选择（默认第一个或 InitialRemote）
+    Write-Host "  可用远程仓库:" -ForegroundColor White
+    $remoteArr = @($remotes)
+    $defaultIdx = 1
+    for ($i = 0; $i -lt $remoteArr.Count; $i++) {
+        $url = (git remote get-url $remoteArr[$i])
+        if ($InitialRemote -and $remoteArr[$i] -eq $InitialRemote) { $defaultIdx = $i + 1 }
+        $tag = if ($i + 1 -eq $defaultIdx) { " (默认)" } else { "" }
+        Write-Host ("    [{0}] {1} → {2}{3}" -f ($i + 1), $remoteArr[$i], $url, $tag) -ForegroundColor Gray
+    }
+    $remoteChoice = Read-Host "  选择推送目标 (1-$($remoteArr.Count)，回车默认 $defaultIdx)"
+    $remoteIdx = $defaultIdx
+    if ($remoteChoice -and [int]::TryParse($remoteChoice, [ref]$remoteIdx) -and $remoteIdx -ge 1 -and $remoteIdx -le $remoteArr.Count) {
+        # 有效输入
+    } else {
+        $remoteIdx = $defaultIdx
+    }
+    $targetRemote = $remoteArr[$remoteIdx - 1]
+
+    # 推送并失败降级
+    $pushOk = $false
+    $failedRemotes = @()
+    while (-not $pushOk) {
+        Write-Step "正在推送到 $targetRemote ..." "INFO"
+        git push $targetRemote $currentBranch
+        if ($LASTEXITCODE -eq 0) {
+            $pushOk = $true
+            Write-Step "推送成功 → $targetRemote" "OK"
+            Clear-CommitCache
+            break
+        }
+
+        Write-Step "推送到 $targetRemote 失败" "WARN"
+        $failedRemotes += $targetRemote
+        Save-CommitCache -Subject $subject -CommitHash $commitHash -TargetRemote $targetRemote -State "committed"
+
+        # 找出尚未尝试的远程作为备用
+        $backupRemotes = @($remoteArr | Where-Object { $_ -notin $failedRemotes })
+        if ($backupRemotes.Count -eq 0) {
+            Write-Step "所有远程均推送失败，请稍后手动执行:" "ERROR"
+            Write-Host "    git push $targetRemote $currentBranch" -ForegroundColor DarkGray
+            exit 1
+        }
+
+        $backupChoice = Read-Host "  是否尝试备用远程? (y=试 $($backupRemotes[0]) / n=放弃)"
+        if ($backupChoice -match '^[yY]') {
+            # 让用户从备用列表中选择
+            Write-Host "  备用远程:" -ForegroundColor White
+            for ($i = 0; $i -lt $backupRemotes.Count; $i++) {
+                Write-Host ("    [{0}] {1}" -f ($i + 1), $backupRemotes[$i]) -ForegroundColor Gray
+            }
+            $bkChoice = Read-Host "  选择备用远程 (1-$($backupRemotes.Count)，回车默认 1)"
+            $bkIdx = 1
+            if ($bkChoice -and [int]::TryParse($bkChoice, [ref]$bkIdx) -and $bkIdx -ge 1 -and $bkIdx -le $backupRemotes.Count) {
+                # 有效输入
+            } else {
+                $bkIdx = 1
+            }
+            $targetRemote = $backupRemotes[$bkIdx - 1]
+        } else {
+            Write-Step "用户放弃推送，可稍后手动执行 git push" "WARN"
+            Save-CommitCache -Subject $subject -CommitHash $commitHash -TargetRemote $targetRemote -State "committed"
+            exit 0
+        }
+    }
+}
+
+# ================================================================
 #  入口
 # ================================================================
 Clear-Host
@@ -107,6 +247,60 @@ git rev-parse --is-inside-work-tree 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Write-Step "当前目录不在 git 仓库中" "ERROR"
     exit 1
+}
+
+# ================================================================
+#  缓存检测：脚本中断后可恢复（必须在"工作区干净"检查之前，
+#  因为提交已成功但推送失败时，工作区是干净的）
+# ================================================================
+$cache = Load-CommitCache
+$resumePush = $false
+$resumeSubject = ""
+
+if ($cache) {
+    Write-Host ""
+    Write-Step "检测到上次中断的缓存内容:" "WARN"
+    $stateName = if ($StateNames[$cache.state]) { $StateNames[$cache.state] } else { $cache.state }
+    Write-Host "  [提交消息] $($cache.subject)" -ForegroundColor Yellow
+    if ($cache.commitHash) { Write-Host "  [commit]    $($cache.commitHash)" -ForegroundColor Gray }
+    if ($cache.targetRemote) { Write-Host "  [目标远程]  $($cache.targetRemote)" -ForegroundColor Gray }
+    Write-Host "  [状态]      $stateName" -ForegroundColor Gray
+    Write-Host "  [缓存时间]  $($cache.savedAt)" -ForegroundColor Gray
+    Write-Host ""
+
+    $useCache = Read-Host "  是否使用缓存继续? (y=继续 / n=放弃缓存重新开始)"
+    if ($useCache -match '^[yY]') {
+        # 校验缓存的 commit 是否仍存在
+        if ($cache.commitHash) {
+            git cat-file -t $cache.commitHash 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+                Write-Step "commit $($cache.commitHash) 仍存在，恢复推送流程" "OK"
+                $resumePush = $true
+                $resumeSubject = $cache.subject
+            } else {
+                Write-Step "缓存中的 commit $($cache.commitHash) 已不存在（可能已被撤销），清除缓存" "WARN"
+                Clear-CommitCache
+            }
+        } else {
+            Write-Step "缓存无 commit，恢复提交消息流程" "INFO"
+            $resumeSubject = $cache.subject
+        }
+    } else {
+        Write-Step "放弃缓存，重新开始" "WARN"
+        Clear-CommitCache
+    }
+    Write-Host ""
+}
+
+# 缓存恢复模式：直接进入推送流程
+if ($resumePush) {
+    $subject = $resumeSubject
+    Invoke-PushFlow -InitialRemote $cache.targetRemote
+    Write-Host ""
+    Write-Host "================================================================" -ForegroundColor Green
+    Write-Host "  提交完成！" -ForegroundColor Green
+    Write-Host "================================================================" -ForegroundColor Green
+    exit 0
 }
 
 # ================================================================
@@ -188,35 +382,19 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
+$commitHash = (git rev-parse --short HEAD).Trim()
+
 Write-Step "提交成功:" "OK"
 git log -1 --oneline
 Write-Host ""
 
+# 写入缓存：推送成功后自动清除；若中断（推送失败/放弃），下次运行可恢复
+Save-CommitCache -Subject $subject -CommitHash $commitHash
+
 # ================================================================
-#  步骤 5：询问是否推送
+#  步骤 5：询问是否推送（支持备用远程降级 + 中断恢复）
 # ================================================================
-if (-not $NoPush) {
-    # 检查是否有远程仓库
-    $remotes = git remote
-    if ($remotes) {
-        $pushChoice = Read-Host "  是否推送到远程仓库? (y/N)"
-        if ($pushChoice -match '^[yY]') {
-            Write-Step "正在推送..." "INFO"
-            git push
-            if ($LASTEXITCODE -ne 0) {
-                Write-Step "推送失败，请手动执行 git push" "WARN"
-                exit 1
-            }
-            Write-Step "推送成功" "OK"
-        } else {
-            Write-Step "已跳过推送，可稍后手动执行 git push" "INFO"
-        }
-    } else {
-        Write-Step "未配置远程仓库，跳过推送" "INFO"
-    }
-} else {
-    Write-Step "已指定 -NoPush，跳过推送" "INFO"
-}
+Invoke-PushFlow
 
 Write-Host ""
 Write-Host "================================================================" -ForegroundColor Green
