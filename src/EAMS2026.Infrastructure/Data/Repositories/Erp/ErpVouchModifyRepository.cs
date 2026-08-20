@@ -449,11 +449,10 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
         AddCondition(sb, dp, "m.cSOCode LIKE @VouchCode", "VouchCode", param.VouchCode != null ? $"%{param.VouchCode}%" : null);
         AddCondition(sb, dp, "m.dDate >= @VouchDateFrom", "VouchDateFrom", param.VouchDateFrom);
         AddCondition(sb, dp, "m.dDate <= @VouchDateTo", "VouchDateTo", param.VouchDateTo);
-        // 数据权限：限定的销售员编码（U8 cPersonCode IN）
+        // 数据权限：限定的销售员编码（U8 cPersonCode IN，ODBC 兼容内联字面量）
         if (param.SalespersonCodes is { Length: > 0 })
         {
-            sb.Append(" AND m.cPersonCode IN @SalespersonCodes");
-            dp.Add("SalespersonCodes", param.SalespersonCodes);
+            sb.Append($" AND m.cPersonCode IN ({BuildInLiteral(param.SalespersonCodes)})");
         }
 
         return (sb.ToString(), dp);
@@ -470,11 +469,10 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
         AddCondition(sb, dp, "d.cPersonCode = @CusPPerson", "CusPPerson", param.CusPPerson);
         AddCondition(sb, dp, "d.cDLCode LIKE @VouchCode", "VouchCode", param.VouchCode != null ? $"%{param.VouchCode}%" : null);
         AddCondition(sb, dp, "d.dDate >= @VouchDateFrom", "VouchDateFrom", param.VouchDateFrom);
-        // 数据权限：限定的销售员编码（U8 cPersonCode IN）
+        // 数据权限：限定的销售员编码（U8 cPersonCode IN，ODBC 兼容内联字面量）
         if (param.SalespersonCodes is { Length: > 0 })
         {
-            sb.Append(" AND d.cPersonCode IN @SalespersonCodes");
-            dp.Add("SalespersonCodes", param.SalespersonCodes);
+            sb.Append($" AND d.cPersonCode IN ({BuildInLiteral(param.SalespersonCodes)})");
         }
         AddCondition(sb, dp, "d.dDate <= @VouchDateTo", "VouchDateTo", param.VouchDateTo);
 
@@ -501,15 +499,23 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
         AddCondition(sb, dp, "d.cPersonCode = @CusPPerson", "CusPPerson", param.CusPPerson);
         AddCondition(sb, dp, "d.dDate >= @VouchDateFrom", "VouchDateFrom", param.VouchDateFrom);
         AddCondition(sb, dp, "d.dDate <= @VouchDateTo", "VouchDateTo", param.VouchDateTo);
-        // 数据权限：限定的销售员编码（U8 cPersonCode IN）
+        // 数据权限：限定的销售员编码（U8 cPersonCode IN，ODBC 兼容内联字面量）
         if (param.SalespersonCodes is { Length: > 0 })
         {
-            sb.Append(" AND d.cPersonCode IN @SalespersonCodes");
-            dp.Add("SalespersonCodes", param.SalespersonCodes);
+            sb.Append($" AND d.cPersonCode IN ({BuildInLiteral(param.SalespersonCodes)})");
         }
 
         return (sb.ToString(), dp);
     }
+
+    /// <summary>
+    /// 将字符串列表内联为 SQL IN 字面量（'a','b'）。
+    /// FreeTDS/ODBC 下 Dapper 的列表参数展开（IN @Codes → @P1,@P2…）会报
+    /// "Incorrect syntax near '@P1'"（开发端 SqlClient 正常），故内联字面量绕过参数绑定。
+    /// 值来自数据权限配置（销售员编码），仍转义单引号防注入；空列表由调用方先行拦截。
+    /// </summary>
+    private static string BuildInLiteral(IEnumerable<string> values)
+        => string.Join(", ", values.Select(v => $"'{v.Replace("'", "''")}'"));
 
     private static void AddCondition(StringBuilder sb, DynamicParameters dp, string clause, string paramName, object? value)
     {

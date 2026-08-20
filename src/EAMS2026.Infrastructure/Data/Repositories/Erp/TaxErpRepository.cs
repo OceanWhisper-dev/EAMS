@@ -94,14 +94,16 @@ public class TaxErpRepository : ITaxErpRepository
             if (list.Count == 0) return list;
 
             // 4. 批量查明细（一次 IN 查询替代逐单 N+1）；金额合计 = 明细 iSum 之和
-            var dlids = list.Select(d => d.Dlid).ToList();
+            // ODBC(FreeTDS) 兼容：Dapper 列表参数 IN @Dlids 在 ODBC 下报 "Incorrect syntax near '@P1'"，
+            // 改为内联 ID 字面量（dlid 为自增 BIGINT，非用户输入，无注入风险）
+            var dlids = list.Select(d => d.Dlid).Distinct().ToList();
             var allDetails = await conn.QueryAsync<ErpDispatchDetailDto>(
-                @"SELECT d.AutoID AS IDLsID, d.DLID AS Dlid, d.cinvcode AS CInvCode, d.cinvname AS CInvName,
+                $@"SELECT d.AutoID AS IDLsID, d.DLID AS Dlid, d.cinvcode AS CInvCode, d.cinvname AS CInvName,
                          i.cinvstd AS CInvStd, d.iQuantity AS IQuantity, d.iSum AS ISum,
                          d.cdefine26 AS CDefine26, d.cdefine27 AS CDefine27
                   FROM DispatchLists d
                   LEFT JOIN Inventory i ON i.cinvcode = d.cinvcode
-                  WHERE d.dlid IN @Dlids", new { Dlids = dlids });
+                  WHERE d.dlid IN ({BuildInList(dlids)})");
             var detailsByDlid = allDetails.GroupBy(d => d.Dlid).ToDictionary(g => g.Key, g => g.ToList());
 
             foreach (var d in list)
@@ -134,16 +136,27 @@ public class TaxErpRepository : ITaxErpRepository
         if (idList.Count == 0) return new List<ErpDispatchDetailDto>();
         return await SafeErpQueryAsync(async conn =>
         {
+            // ODBC(FreeTDS) 兼容：Dapper 列表参数 IN @Dlids 在 ODBC 下报 "Incorrect syntax near '@P1'"，
+            // 改为内联 ID 字面量（dlid 为自增 BIGINT，非用户输入，无注入风险）
             var rows = await conn.QueryAsync<ErpDispatchDetailDto>(
-                @"SELECT d.AutoID AS IDLsID, d.DLID AS Dlid, d.cinvcode AS CInvCode, d.cinvname AS CInvName,
+                $@"SELECT d.AutoID AS IDLsID, d.DLID AS Dlid, d.cinvcode AS CInvCode, d.cinvname AS CInvName,
                          i.cinvstd AS CInvStd, d.iQuantity AS IQuantity, d.iSum AS ISum,
                          d.cdefine26 AS CDefine26, d.cdefine27 AS CDefine27
                   FROM DispatchLists d
                   LEFT JOIN Inventory i ON i.cinvcode = d.cinvcode
-                  WHERE d.dlid IN @Dlids", new { Dlids = idList });
+                  WHERE d.dlid IN ({BuildInList(idList)})");
             return rows.ToList();
         }, "QueryDispatchDetailsByDlids") ?? new List<ErpDispatchDetailDto>();
     }
+
+    /// <summary>
+    /// 将 BIGINT 主键列表内联为 SQL IN 字面量。
+    /// FreeTDS/ODBC 下 Dapper 的列表参数展开（IN @Ids → @P1,@P2…）会报
+    /// "Incorrect syntax near '@P1'"（开发端 SqlClient 正常），故改内联字面量绕过参数绑定。
+    /// dlid 均为自增 BIGINT（非用户输入），无注入风险；空列表由调用方先行拦截。
+    /// </summary>
+    private static string BuildInList(IReadOnlyCollection<long> ids)
+        => string.Join(", ", ids);
 
     public async Task<ErpDispatchDto?> QueryDispatchByDlidAsync(long dlid)
     {
@@ -219,12 +232,13 @@ public class TaxErpRepository : ITaxErpRepository
             var batch = idList.Skip(i).Take(batchSize).ToList();
             var rows = await SafeErpQueryAsync<List<(long Dlid, string? Name)>>(async conn =>
             {
+                // ODBC(FreeTDS) 兼容：Dapper 列表参数 IN @Dlids 在 ODBC 下报 "Incorrect syntax near '@P1'"，
+                // 改为内联 ID 字面量（dlid 为自增 BIGINT，非用户输入，无注入风险）
                 var list = await conn.QueryAsync<(long Dlid, string? Name)>(
-                    @"SELECT dl.dlid AS Dlid, p.cPersonName AS Name
+                    $@"SELECT dl.dlid AS Dlid, p.cPersonName AS Name
                       FROM DispatchList dl
                       LEFT JOIN Person p ON p.cPersonCode = dl.cPersonCode
-                      WHERE dl.dlid IN @Dlids",
-                    new { Dlids = batch });
+                      WHERE dl.dlid IN ({BuildInList(batch)})");
                 return list.ToList();
             }, "QuerySalespersonNamesByDispatchIds") ?? new List<(long, string?)>();
 

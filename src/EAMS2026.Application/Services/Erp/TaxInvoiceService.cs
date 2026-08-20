@@ -56,8 +56,17 @@ public partial class TaxInvoiceService : ITaxInvoiceService
                 invoice.Main.Id = id;
                 result.SavedCount++;
 
-                // 已存在（重复导入）：跳过建关联/自动核销，避免重复写审计与重复核销
-                if (!isNew) continue;
+                // 已存在（重复导入）：
+                //   - 已核销 → 跳过建关联/自动核销，避免重复写审计与重复核销
+                //   - 未核销 → 仍执行下方建关联+自动核销（补核销）。
+                //     背景：ODBC(@P1) 报错/ERP 不可达时导入成功的票未建关联/未核销，
+                //     修复后重导同一文件应能补上；若一律 continue，这类票将永远无法
+                //     通过重导触发自动核销（只能手工核销）。
+                if (!isNew)
+                {
+                    var existingRefs = await _taxRepo.GetTaxRefErpsAsync(id);
+                    if (existingRefs.Any(r => r.Verified)) continue;
+                }
 
                 // 2. 解析备注，建立税票-ERP关联
                 var bzCodes = AnalyzeBz5(invoice.Main.Bz);
@@ -317,11 +326,18 @@ public partial class TaxInvoiceService : ITaxInvoiceService
                         }
                     }
 
-                    // 2. 多条候选：仅当客户名称+金额同时完全匹配的唯一单据才自动核销，否则待确认
-                    var matched = candidates.Where(d =>
-                        d.ErpJe == taxJe &&
+                    // 2. 判定核销（先按客户名称过滤，再判金额）：
+                    //    - 单条候选 ErpJe == taxJe → 核销该条（原逻辑，唯一匹配）
+                    //    - 多条候选「客户名一致子集」金额总计 == taxJe → 整组核销（一票对多单）
+                    //    - 其余（客户名不一致 / 金额总计不匹配）→ 待人工确认（ambiguous）
+                    var cusMatched = candidates.Where(d =>
                         string.Equals(d.CCusName, main.Gfmc, StringComparison.OrdinalIgnoreCase)).ToList();
-                    var verified = matched.Count == 1 ? matched : new List<ErpDispatchDto>();
+                    var single = cusMatched.Where(d => d.ErpJe == taxJe).ToList();
+                    var verified = single.Count == 1
+                        ? single
+                        : (cusMatched.Count > 1 && cusMatched.Sum(d => d.ErpJe) == taxJe
+                            ? cusMatched
+                            : new List<ErpDispatchDto>());
 
                     if (candidates.Count > 1 && verified.Count == 0)
                         ambiguous = true; // 多条候选无法唯一确认 → 待确认

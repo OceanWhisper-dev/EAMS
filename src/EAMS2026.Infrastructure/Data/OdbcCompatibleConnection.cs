@@ -196,18 +196,20 @@ public partial class OdbcCompatibleCommand : DbCommand
     }
 
     /// <summary>
-    /// ODBC 位置参数要求参数数量与 SQL 中 ? 数量一致。
+    /// ODBC 位置参数要求参数数量与 SQL 中 ? 数量一致、且顺序与 ? 一一对应。
     /// 当同一命名参数在 SQL 中出现多次（如 LIKE @kw OR cInvName LIKE @kw）时，
     /// 转换后的 SQL 会包含多个 ?，但 Dapper 只传入一个参数值。
     /// 这里按名从 Dapper 传入的参数中取值，为每个 ? 复制一份同值参数，
     /// 重建参数集合，使数量与 ? 一一对应。
+    /// 注意：即使数量一致也必须重建 —— Dapper 匿名对象按属性声明顺序添加参数，
+    /// 与 SQL 中 @name 的出现顺序可能不同（如 "SET cdefine12 = @TaxNo WHERE dlid = @Dlid"
+    /// 配 new { Dlid, TaxNo }），若不按名重排，ODBC 位置绑定会把 Dlid 值写入 cdefine12、
+    /// 把税票号字符串与 int 列 dlid 比较，报 "overflowed an int column"。
     /// </summary>
     private void RebindPositionalParameters()
     {
         if (_positionalNames == null || _positionalNames.Count == 0)
             return;
-        if (_inner.Parameters.Count == _positionalNames.Count)
-            return; // 参数数量已对齐，无需处理
 
         // 按参数名索引 Dapper 传入的参数（ParameterName 可能带 @ 前缀）
         var byName = new Dictionary<string, OdbcParameter>(StringComparer.OrdinalIgnoreCase);
