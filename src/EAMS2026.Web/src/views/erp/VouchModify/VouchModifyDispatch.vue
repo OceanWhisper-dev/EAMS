@@ -173,7 +173,11 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { vouchModifyApi } from '@/api/erp'
 import { reportApi } from '@/api/report'
+import { useSalespersonScope } from '@/composables/useSalespersonScope'
 import type { DispatchDto, VouchQueryParam, BatchUpdateResult } from '@/api/erp'
+
+// C1 修复：统一使用 useSalespersonScope 组合式函数（原此处内联复制实现）
+const { salespersonList, currentSalesperson, isRestrictedSalesperson, filteredSalespersonList } = useSalespersonScope()
 
 const loading = ref(false)
 const modifying = ref(false)
@@ -186,20 +190,6 @@ const query = ref<VouchQueryParam>({
   vouchCode: '', page: 1, pageSize: 20
 })
 const queryDateRange = ref<[string, string] | null>(null)
-
-// 业务员下拉
-const salespersonList = ref<{ code: string; name: string }[]>([])
-const currentSalesperson = ref<{ isSalesperson: boolean; salespersonCode?: string; type?: string }>({ isSalesperson: false })
-const isRestrictedSalesperson = computed(() => {
-  if (!currentSalesperson.value?.isSalesperson) return false
-  return currentSalesperson.value.type !== 'supervisor'
-})
-const filteredSalespersonList = computed(() => {
-  if (isRestrictedSalesperson.value) {
-    return salespersonList.value.filter(sp => sp.code === currentSalesperson.value?.salespersonCode)
-  }
-  return salespersonList.value
-})
 
 const dispatches = ref<DispatchDto[]>([])
 const total = ref(0)
@@ -385,8 +375,9 @@ onMounted(async () => {
     ])
     salespersonList.value = spRes.data ?? []
     currentSalesperson.value = curRes.data ?? { isSalesperson: false }
-    if (currentSalesperson.value.isSalesperson && currentSalesperson.value.type !== 'supervisor') {
-      query.value.cusPPerson = currentSalesperson.value.salespersonCode || ''
+    // C1 兼容：currentSalesperson 类型为 SalespersonInfo | null，用可选链访问
+    if (currentSalesperson.value?.isSalesperson && currentSalesperson.value?.type !== 'supervisor') {
+      query.value.cusPPerson = currentSalesperson.value?.salespersonCode || ''
     }
   } catch {
     // 加载失败不影响主功能

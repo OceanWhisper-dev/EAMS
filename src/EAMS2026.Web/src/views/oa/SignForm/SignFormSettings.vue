@@ -56,6 +56,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { sysConfigApi, templateApi } from '@/api/signForm'
 import DynamicFormRenderer from './components/DynamicFormRenderer.vue'
+import { clearTemplateCache } from './utils/templateLoader'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -152,13 +153,18 @@ async function handleImportApply() {
   importing.value = true
   try {
     await templateApi.importApply(importData.value)
+    // 应用成功后立即清除模板缓存，避免新建签呈/编辑表单仍读到旧布局（30 秒版本检查窗口内不会自行刷新）
+    clearTemplateCache('basic')
     ElMessage.success('模板已应用')
     dynamicPreviewVisible.value = false
     importData.value = null
     importHtml.value = ''
     importCss.value = ''
   } catch (e: any) {
-    ElMessage.error('应用失败: ' + (e?.response?.data?.message || e?.message || '未知错误'))
+    // C4 修复：拦截器已统一弹窗（handledByInterceptor 标记），此处仅对本地异常提示，避免重复弹窗
+    if (!(e as any)?.handledByInterceptor) {
+      ElMessage.error('应用失败: ' + ((e as any)?.message || '未知错误'))
+    }
   }
   finally { importing.value = false }
 }

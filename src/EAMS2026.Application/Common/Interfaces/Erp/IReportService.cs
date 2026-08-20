@@ -20,7 +20,7 @@ public interface IReportService
 
     // ===== 报表执行 =====
     Task<ReportExecuteResult> ExecuteReportAsync(long reportId, ReportExecuteRequest request, long userId);
-    Task<ReportExecuteResult> PreviewReportAsync(ReportPreviewRequest request);
+    Task<ReportExecuteResult> PreviewReportAsync(ReportPreviewRequest request, long userId);
     Task<byte[]> ExportReportAsync(long reportId, ReportExportRequest request, long userId);
 
     // ===== 收藏 =====
@@ -33,7 +33,7 @@ public interface IReportService
     Task<(bool Success, string Message, long Id)> AddDataSourceAsync(CreateDataSourceRequest request, long operatorId);
     Task<(bool Success, string Message)> UpdateDataSourceAsync(long id, UpdateDataSourceRequest request, long operatorId);
     Task<(bool Success, string Message)> DeleteDataSourceAsync(long id);
-    Task<(bool Success, string Message)> TestConnectionAsync(string dbType, string connectionString);
+    Task<(bool Success, string Message)> TestConnectionAsync(string dbType, string connectionString, long? dataSourceId = null);
 
     // ===== 业务员 =====
     /// <summary>获取业务员列表（从U8 Person表）</summary>

@@ -11,7 +11,8 @@ public interface IVouchModifyLogRepository
 {
     Task<long> AddAsync(VouchModifyLog log);
     Task<PagedResult<VouchModifyLog>> QueryAsync(string? vouchType = null, long? operatorId = null,
-        DateTime? from = null, DateTime? to = null, int page = 1, int pageSize = 20);
+        DateTime? from = null, DateTime? to = null, string? vouchCode = null, string? fieldName = null,
+        string? newValue = null, string? oldValue = null, int page = 1, int pageSize = 20);
 
     /// <summary>
     /// 获取已映射的业务员列表（从 erp_settings_salesperson_map 读取，共享报表模块的数据）

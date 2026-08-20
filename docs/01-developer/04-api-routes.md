@@ -1,6 +1,6 @@
 # API 路由表
 
-> 属于：01-developer | 类型：version-locked | 文档版本：v0.5.2026.0730
+> 属于：01-developer | 类型：version-locked | 文档版本：v0.6.2026.0820
 
 ---
 
@@ -152,6 +152,53 @@
 | GET | /api/erp/settings/salespersons | 业务员映射列表 | erp-settings |
 | POST | /api/erp/settings/salespersons | 新增业务员映射 | erp-settings |
 | DELETE | /api/erp/settings/salespersons/{id} | 删除业务员映射 | erp-settings |
+
+## ERP 税票管理模块
+
+基础路径：`/api/erp/tax-invoice`
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| POST | /api/erp/tax-invoice/import | 导入数电票 | erp_tax |
+| GET | /api/erp/tax-invoice/invoices | 税票列表（分页+过滤） | erp_tax |
+| GET | /api/erp/tax-invoice/verifications | 核销记录列表 | erp_tax |
+| GET | /api/erp/tax-invoice/{id} | 税票详情 | erp_tax |
+| GET | /api/erp/tax-invoice/dispatch-for-tax | 待开票发货单 | erp_tax |
+| GET | /api/erp/tax-invoice/dispatch-search | 发货单搜索 | erp_tax |
+| GET | /api/erp/tax-invoice/{id}/ref-erps | 税票关联单据 | erp_tax |
+| GET | /api/erp/tax-invoice/verify-group/{taxId} | 核销分组信息 | erp_tax |
+| POST | /api/erp/tax-invoice/verify/batch | 批量核销 | erp_tax |
+| PUT | /api/erp/tax-invoice/{id}/ref-erps/verification | 更新核销状态 | erp_tax |
+| DELETE | /api/erp/tax-invoice/{id}/ref-erps/{erpMainId} | 删除核销关联 | erp_tax |
+
+### 批量开票
+
+基础路径：`/api/erp/tax-invoice/batch`
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/erp/tax-invoice/batch/dispatch | 可开票发货单 | erp_tax:batch-invoice |
+| GET | /api/erp/tax-invoice/batch/generated-idsls | 已生成 IDSL 列表 | erp_tax:batch-invoice |
+| POST | /api/erp/tax-invoice/batch/create | 创建批次 | erp_tax:batch-invoice |
+| POST | /api/erp/tax-invoice/batch/{id}/generate | 生成开票文件 | erp_tax:batch-invoice |
+| GET | /api/erp/tax-invoice/batch/{id} | 批次详情 | erp_tax:batch-invoice |
+| GET | /api/erp/tax-invoice/batch/list | 批次列表 | erp_tax:batch-invoice |
+| POST | /api/erp/tax-invoice/batch/{id}/export | 导出批次 | erp_tax:batch-invoice |
+| POST | /api/erp/tax-invoice/batch/template/upload | 上传开票模板 | erp_tax:batch-invoice |
+| POST | /api/erp/tax-invoice/batch/template/{templateId}/mapping | 配置模板列映射 | erp_tax:batch-invoice |
+| GET | /api/erp/tax-invoice/batch/template/list | 模板列表 | erp_tax:batch-invoice |
+| POST | /api/erp/tax-invoice/batch/template/{templateId}/activate | 启用模板 | erp_tax:batch-invoice |
+
+## ERP 发货单删除保护模块
+
+基础路径：`/api/erp/del-dispatch`
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/erp/del-dispatch/status | 删除开关状态 | erp-deldispatch:view |
+| POST | /api/erp/del-dispatch/preview-toggle | 预览开关（不落库） | erp-deldispatch:view |
+| POST | /api/erp/del-dispatch/toggle | 切换删除开关 | erp-deldispatch:toggle |
+| POST | /api/erp/del-dispatch/create-trigger | 创建触发器 | erp-deldispatch:toggle |
 
 ## OA审批/签呈模块
 

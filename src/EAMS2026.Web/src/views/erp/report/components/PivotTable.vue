@@ -1,3 +1,12 @@
+<!--
+  PivotTable 组件（918 行）
+  防回归说明（P2 决策，勿再以"行数大"为由提出拆分）：
+  - 单一职责：仅做"透视表"一件事（渲染 + 字段配置 + 格式管理）
+  - 内部状态强耦合：pivotConfig / filterConfig / fieldDistinctValues 贯穿配置对话框、工具栏、渲染区，
+    且存在"强制重建"（showPivot 切换）等跨区块耦合逻辑；拆分需大量 props/emit 传递同一份状态，净收益为负
+  - 曾评估唯一可拆边界"字段配置对话框"（configDialog），但与 pivotConfig 直接绑定，拆分收益极小、风险不小
+  若未来确有拆分必要，请先完成职责边界论证，而非仅凭行数指标。
+-->
 <template>
   <div class="pivot-table-wrapper">
     <div class="pivot-toolbar">
@@ -475,11 +484,24 @@ function applySavedParams(params: string) {
   try {
     const config = JSON.parse(params)
     if (config.rows) pivotConfig.rows = config.rows
-    if (config.columns) pivotConfig.columns = config.columns
+    // Pivot-FMT 修复：兼容旧版 @visactor 原生格式（cols/rows/vals，如"月销售量"历史配置）——
+    // 旧格式用 cols 存列字段、vals 存值字段，新格式用 columns/indicators；缺 columns/indicators 时
+    // 若只读取新字段会导致 hasValidConfig 恒为 false、透视表不渲染（表现为"点击没响应"）。
+    if (config.columns) {
+      pivotConfig.columns = config.columns
+    } else if (config.cols && Array.isArray(config.cols)) {
+      pivotConfig.columns = config.cols
+    }
     if (config.indicators && config.indicators.length > 0) {
       pivotConfig.indicators.length = 0
       config.indicators.forEach((ind: IndicatorConfig) => {
         pivotConfig.indicators.push(ind)
+      })
+    } else if (config.vals && Array.isArray(config.vals) && config.vals.length > 0) {
+      // 旧格式 vals → indicators（默认 SUM）
+      pivotConfig.indicators.length = 0
+      config.vals.forEach((v: unknown) => {
+        pivotConfig.indicators.push({ field: String(v), aggFunc: 'SUM' })
       })
     }
     if (config.filters && config.filters.length > 0) {

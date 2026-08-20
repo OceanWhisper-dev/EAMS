@@ -71,14 +71,15 @@ import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { attendanceApi } from '@/api/attendance'
-import { downloadBlob, importExportApi } from '@/api/system'
-import { openPrintWindow } from '@/utils/print'
+import { useCrudOperations } from '@/composables/useCrudOperations'
 
 const loading = ref(false)
 const submitting = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
-const list = ref<any[]>([])
+// Q2-any 收敛：行接口（字段按模板使用抽取）
+interface HolidayRow { id: number; iYear: number; sDate: string; sName: string; bTime: string; eTime: string; sDescription?: string }
+const list = ref<HolidayRow[]>([])
 const searchYear = ref<number | undefined>(new Date().getFullYear())
 const formRef = ref<FormInstance>()
 const initForm = () => ({ id: 0, iYear: new Date().getFullYear(), sDate: '', sName: '', bTime: '', eTime: '', sDescription: '' })
@@ -142,65 +143,22 @@ async function handleSubmit() {
   } finally { submitting.value = false }
 }
 
-async function handleExport() {
-  try {
-    const res: any = await importExportApi.exportData('holiday')
-    downloadBlob(res as unknown as Blob, `节假日_${new Date().toISOString().slice(0, 10)}.xlsx`)
-  } catch { ElMessage.error('导出失败') }
-}
-
-async function handleImport() {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = '.xlsx,.xls'
-  input.onchange = async (e: any) => {
-    const file = e.target.files[0]
-    if (!file) return
-    try {
-      const mode = await ElMessageBox.confirm(
-        '检测到导入文件，请选择导入模式：',
-        '导入模式',
-        {
-          confirmButtonText: '覆盖更新',
-          cancelButtonText: '跳过重复',
-          distinguishCancelAndClose: true
-        }
-      ).then(() => 'overwrite').catch((action: string) => {
-        if (action === 'cancel') return 'skip'
-        throw new Error('cancelled')
-      })
-
-      const overwrite = mode === 'overwrite'
-      const res: any = await importExportApi.importData('holiday', file, overwrite)
-      const data = res.data || {}
-      const { successCount = 0, failCount = 0, errors = [] } = data
-      if (failCount > 0 && errors.length > 0) {
-        ElMessageBox.alert(errors.join('\n'), `导入完成：成功${successCount}条，失败${failCount}条`, { type: 'warning' })
-      } else {
-        ElMessage.success(res.message || `导入完成：成功${successCount}条`)
-      }
-      await fetchData()
-    } catch (err: any) {
-      if (err !== 'cancelled') ElMessage.error(err.message || '导入失败')
-    }
-  }
-  input.click()
-}
-
-async function handlePrint() {
-  if (!list.value.length) {
-    ElMessage.warning('暂无数据可打印')
-    return
-  }
-  openPrintWindow('节假日列表', [
+// C6 修复：统一使用 useCrudOperations（原 handleExport/handleImport/handlePrint 为逐字复制实现）
+const { handleExport, handleImport, handlePrint } = useCrudOperations({
+  module: 'holiday',
+  fileNamePrefix: '节假日',
+  onRefresh: fetchData,
+  printTitle: '节假日列表',
+  printColumns: [
     { label: '年份', value: (r: any) => r.iYear, align: 'center' },
     { label: '日期', value: (r: any) => r.sDate?.slice(0, 10) || '' },
     { label: '假日名称', value: (r: any) => r.sName },
     { label: '开始时间', value: (r: any) => r.bTime || '--', align: 'center' },
     { label: '结束时间', value: (r: any) => r.eTime || '--', align: 'center' },
     { label: '描述', value: (r: any) => r.sDescription || '' }
-  ], list.value)
-}
+  ],
+  printData: () => list.value
+})
 </script>
 
 <style scoped>

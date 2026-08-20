@@ -135,13 +135,13 @@ Get-Content logs/eams2026-$(Get-Date -Format "yyyyMMdd").log -Tail 20 -Wait
 
 ```bash
 # 查看容器日志
-docker logs eams2026-api -f
+docker logs eams-api -f
 
 # 查看最近 100 行
-docker logs eams2026-api --tail 100
+docker logs eams-api --tail 100
 
 # 按时间过滤
-docker logs eams2026-api --since 2026-06-04T10:00:00
+docker logs eams-api --since 2026-06-04T10:00:00
 ```
 
 ---

@@ -51,11 +51,35 @@ request.interceptors.response.use(
   // 成功响应处理
   response => {
     const data = response.data
+
+    // B6 修复：blob 响应（导出/模板下载/打印）无法直接读 data.success。
+    // 当后端以 HTTP200 + JSON 返回业务错误（如"无权导出"）时，Content-Type 为
+    // application/json，blob 里包裹的是错误体；若直接当文件下载，用户会拿到
+    // 一个内容是报错文本的 xlsx。此处按 Content-Type 识别并读回解析。
+    if (data instanceof Blob) {
+      const contentType = (data.type || '').toLowerCase()
+      if (contentType.includes('application/json')) {
+        // 返回类型标注为 any：本拦截器整体是"解包 response.data"语义，避免 Blob 与 AxiosResponse 类型冲突
+        return data.text().then((text): any => {
+          try {
+            const json = JSON.parse(text)
+            if (json.success === false) {
+              ElMessage.error(json.message || '请求失败')
+              return Promise.reject(markHandled(new Error(json.message)))
+            }
+          } catch { /* 非 JSON 内容，按普通 blob 处理 */ }
+          return data
+        })
+      }
+      return data
+    }
+
     // 后端统一返回 { success, data, message }
     // success=false 表示业务逻辑失败（如"用户名已存在"），弹出错误提示
     if (data.success === false) {
       ElMessage.error(data.message || '请求失败')
-      return Promise.reject(new Error(data.message))
+      // C4 修复：挂 handledByInterceptor 标记，视图 catch 据此跳过重复弹窗
+      return Promise.reject(markHandled(new Error(data.message)))
     }
     return data
   },
@@ -75,9 +99,21 @@ request.interceptors.response.use(
       // 其他错误（网络中断、500等）弹出提示
       ElMessage.error(response?.data?.message || error.message || '网络错误')
     }
-    return Promise.reject(error)
+    // C4 修复：HTTP 错误也挂标记，视图 catch 不再重复弹窗
+    return Promise.reject(markHandled(error))
   }
 )
+
+/**
+ * C4 修复：给错误对象挂 handledByInterceptor 标记，
+ * 供视图 catch 判断"拦截器已统一提示，勿重复弹窗"。
+ */
+function markHandled(err: unknown): unknown {
+  if (err && typeof err === 'object') {
+    try { (err as { handledByInterceptor?: boolean }).handledByInterceptor = true } catch { /* ignore */ }
+  }
+  return err
+}
 
 export default request
 

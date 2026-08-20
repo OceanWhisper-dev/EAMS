@@ -62,13 +62,18 @@ public class HwattImportService : IHwattImportService
         if (startDate.HasValue)
             sql += " AND CardTime >= @StartDate";
         if (endDate.HasValue)
-            sql += " AND CardTime <= @EndDate";
+            sql += " AND CardTime < @EndDateExclusive";
         if (employeeId.HasValue)
             sql += " AND EmployeeID = @EmployeeId";
 
         sql += " ORDER BY EmployeeID, CardTime";
 
-        var rows = await conn.QueryAsync(sql, new { StartDate = startDate, EndDate = endDate, EmployeeId = employeeId });
+        var rows = await conn.QueryAsync(sql, new
+        {
+            StartDate = startDate,
+            EndDateExclusive = endDate.HasValue ? endDate.Value.AddDays(1) : (DateTime?)null,
+            EmployeeId = employeeId
+        });
         return rows.Select(r => new HwattCardRecordDto
         {
             EmployeeId = (long)r.EmployeeID,

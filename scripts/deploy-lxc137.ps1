@@ -4,8 +4,8 @@
 .DESCRIPTION
     备份当前数据库 → 导入新备份 → 验证。
     支持两种模式：
-      - 全量模式（默认）：删除旧库 → 创建新库 → pg_restore 恢复
-      - 增量模式（-Incremental）：对比 dump 文件与生产库 schema，仅应用差异 DDL，不删除数据库
+      - 全量模式（默认）：删除旧库 → 创建新库 → pg_restore 恢复，属主与权限按 dump 恢复为 eams_user
+      - 增量模式（-Incremental）：用 migradiff 对比生产库与发布包 schema，仅应用差异 DDL，不删除数据库
 
     每个 LXC 独立脚本，支持独立密码。
 .PARAMETER PublishDir
@@ -21,7 +21,7 @@
 .PARAMETER SkipBackup
     跳过备份（直接恢复）
 .PARAMETER Incremental
-    增量更新模式：对比 dump 文件与生产库 schema，仅应用差异，不删除数据库
+    增量更新模式：用 migradiff 对比生产库与发布包 schema，仅应用差异 DDL，不删除数据库
 .PARAMETER AcceptHostKeys
     自动接受主机密钥
 .EXAMPLE
@@ -30,7 +30,7 @@
     .\scripts\deploy-lxc137.ps1 -Incremental
 .NOTES
     依赖 PuTTY (plink.exe + pscp.exe)。
-    增量模式额外依赖 Java (apgdiff.jar)。
+    增量模式依赖本机 Python (migradiff) 与本机 PostgreSQL 客户端 (psql/createdb/dropdb)。
     回滚：pg_restore -U postgres -d eams2026 /var/backups/eams/eams2026_before_deploy_YYYYMMDD-HHMM.dump
 #>
 
@@ -207,86 +207,107 @@ if ($BackupOnly) {
 
 # ── 步骤 2：传输 dump 并恢复 ──
 if ($Incremental) {
+    # ── 增量模式：本机 migradiff 对比生产库与发布包 schema，仅应用差异 DDL ──
     Write-Step "步骤 2/4：增量更新 — 对比 schema 差异" "HEADER"
 
-    # 检查 apgdiff
-    $apgdiffJar = Join-Path $PSScriptRoot "apgdiff.jar"
-    $apgdiffUrl  = "https://github.com/fordfrog/apgdiff/releases/download/2.5.0-alpha.2/apgdiff-2.5.0-SNAPSHOT.jar"
-    if (-not (Test-Path $apgdiffJar)) {
-        Write-Step "apgdiff 未找到，正在下载..." "WARN"
-        try {
-            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            Invoke-WebRequest -Uri $apgdiffUrl -OutFile $apgdiffJar -UseBasicParsing -MaximumRedirection 5
-            Write-Step "apgdiff 下载完成" "OK"
-        } catch { Write-Step "apgdiff 下载失败: $_" "ERROR"; exit 1 }
+    # 检查本机依赖：migra/migradiff + PostgreSQL 客户端
+    # 注意：pip 包 migradiff 安装的命令是 migra.exe（fork 为兼容保留原名）
+    $migradiffExe = (Get-Command migra -ErrorAction SilentlyContinue).Source
+    if (-not $migradiffExe) { $migradiffExe = (Get-Command migradiff -ErrorAction SilentlyContinue).Source }
+    if (-not $migradiffExe) { Write-Step "migradiff 未找到，请先安装: pip install migradiff" "ERROR"; exit 1 }
+    $psqlExe      = (Get-Command psql -ErrorAction SilentlyContinue).Source
+    $pgRestoreExe = (Get-Command pg_restore -ErrorAction SilentlyContinue).Source
+    $createdbExe  = (Get-Command createdb -ErrorAction SilentlyContinue).Source
+    $dropdbExe    = (Get-Command dropdb -ErrorAction SilentlyContinue).Source
+    if (-not $psqlExe -or -not $pgRestoreExe -or -not $createdbExe -or -not $dropdbExe) {
+        Write-Step "本机缺少 PostgreSQL 客户端工具（psql/pg_restore/createdb/dropdb）" "ERROR"; exit 1
     }
-    $javaExe = (Get-Command java -ErrorAction SilentlyContinue).Source
-    if (-not $javaExe) { Write-Step "增量模式需要 Java 运行环境" "ERROR"; exit 1 }
+    if (-not (Test-Path $dumpFile)) { Write-Step "发布包 dump 不存在: $dumpFile" "ERROR"; exit 1 }
 
-    # 传输 dump 文件到远程
-    $remoteDump = "$($Config.BackupRoot)/eams2026_database_deploy.dump"
-    Write-Step "正在传输数据库备份文件..." "INFO"
-    $scpResult = Invoke-Scp (Resolve-Path $dumpFile) $remoteDump
-    if ($LASTEXITCODE -ne 0) { Write-Step "传输失败: $scpResult" "ERROR"; exit 1 }
-    Write-Step "传输完成" "OK"
-
-    # 从 dump 文件提取 schema
-    Write-Step "正在从 dump 文件提取 schema..." "INFO"
-    $dumpSchemaRemote = "/tmp/dump_schema_${backupSuffix}.sql"
-    Invoke-Ssh "sudo -u postgres pg_restore --schema-only --no-owner --no-acl --no-comments -f $dumpSchemaRemote $remoteDump 2>&1; echo SCHEMA_EXIT:`$?" | Out-Null
-
-    # 导出生产库当前 schema
+    # 远程导出生产库当前 schema（去属主/权限/注释，便于对比）
     Write-Step "正在导出生产库 schema..." "INFO"
     $prodSchemaRemote = "/tmp/prod_schema_${backupSuffix}.sql"
     Invoke-Ssh "sudo -u postgres pg_dump -d $DbName --schema-only --no-owner --no-acl --no-comments -f $prodSchemaRemote 2>&1; echo PRODDUMP_EXIT:`$?" | Out-Null
 
-    # 下载两个 schema 文件到本地
-    $localDumpSchema = Join-Path $env:TEMP "dump_schema_${backupSuffix}.sql"
+    # 下载到本机
     $localProdSchema = Join-Path $env:TEMP "prod_schema_${backupSuffix}.sql"
-
-    Write-Step "正在下载 schema 文件..." "INFO"
-    $fullArgs = $sshOpts + @("-scp", "-l", $Config.SshUser) + $pwdArg + @("${Hostname}:${dumpSchemaRemote}", $localDumpSchema)
-    & $pscp @fullArgs 2>&1 | Out-Null
+    Write-Step "正在下载生产库 schema..." "INFO"
     $fullArgs = $sshOpts + @("-scp", "-l", $Config.SshUser) + $pwdArg + @("${Hostname}:${prodSchemaRemote}", $localProdSchema)
     & $pscp @fullArgs 2>&1 | Out-Null
+    Invoke-Ssh "rm -f $prodSchemaRemote" | Out-Null
+    if (-not (Test-Path $localProdSchema)) { Write-Step "生产库 schema 下载失败" "ERROR"; exit 1 }
 
-    # 清理远程临时文件
-    Invoke-Ssh "rm -f $dumpSchemaRemote $prodSchemaRemote" | Out-Null
+    # 本机建两个临时库：A=生产 schema，B=发布包 schema
+    $tmpDbProd = "eams2026_diff_prod_${backupSuffix}"
+    $tmpDbPkg  = "eams2026_diff_pkg_${backupSuffix}"
+    & $dropdbExe --if-exists -U postgres -h localhost -p $DbPort $tmpDbProd 2>&1 | Out-Null
+    & $dropdbExe --if-exists -U postgres -h localhost -p $DbPort $tmpDbPkg 2>&1 | Out-Null
+    & $createdbExe -U postgres -h localhost -p $DbPort $tmpDbProd 2>&1 | Out-Null
+    & $createdbExe -U postgres -h localhost -p $DbPort $tmpDbPkg 2>&1 | Out-Null
 
-    if (-not (Test-Path $localDumpSchema) -or -not (Test-Path $localProdSchema)) {
-        Write-Step "schema 文件下载失败" "ERROR"; exit 1
-    }
+    Write-Step "正在导入生产库 schema → 临时库..." "INFO"
+    & $psqlExe -U postgres -h localhost -p $DbPort -d $tmpDbProd -q -f $localProdSchema 2>&1 | Out-Null
 
-    # 清理 schema 文件，移除 psql 命令（apgdiff 不支持）
-    Write-Step "正在清理 schema 文件..." "INFO"
-    (Get-Content $localDumpSchema) | Where-Object { $_ -notmatch '^\\' } | Set-Content $localDumpSchema -Encoding UTF8
-    (Get-Content $localProdSchema) | Where-Object { $_ -notmatch '^\\' } | Set-Content $localProdSchema -Encoding UTF8
+    Write-Step "正在导入发布包 schema → 临时库..." "INFO"
+    $pkgSchemaSql = Join-Path $env:TEMP "pkg_schema_${backupSuffix}.sql"
+    & $pgRestoreExe --schema-only --no-owner --no-acl --no-comments -f $pkgSchemaSql $dumpFile 2>&1 | Out-Null
+    if (-not (Test-Path $pkgSchemaSql)) { Write-Step "发布包 schema 提取失败" "ERROR"; exit 1 }
+    & $psqlExe -U postgres -h localhost -p $DbPort -d $tmpDbPkg -q -f $pkgSchemaSql 2>&1 | Out-Null
 
-    # apgdiff 对比：old=prod, new=dump → 生成从 prod 到 dump 的变更 SQL
+    # migradiff 对比：A(生产) → B(发布包)，生成生产库升级到发布包的差异 SQL
+    # 注意：stdout=差异 SQL；stderr 单独捕获（destructive 警告等），避免混入 SQL
     Write-Step "正在对比 schema 差异..." "INFO"
-    $apgdiffOutput = & $javaExe -jar $apgdiffJar $localProdSchema $localDumpSchema 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        Write-Step "apgdiff 执行失败: $apgdiffOutput" "ERROR"; exit 1
+    $migraArgs = @("postgresql://postgres@localhost:${DbPort}/${tmpDbProd}", "postgresql://postgres@localhost:${DbPort}/${tmpDbPkg}")
+    $migraStderr = Join-Path $env:TEMP "migra_stderr_${backupSuffix}.txt"
+    $diffOutput = (& $migradiffExe @migraArgs 2>$migraStderr) -join "`n"
+    $migraExit = $LASTEXITCODE
+    $migraErr = if (Test-Path $migraStderr) { Get-Content $migraStderr -Raw } else { "" }
+    Remove-Item $migraStderr -Force -ErrorAction SilentlyContinue
+
+    # safe 模式拦截破坏性操作（DROP TABLE/COLUMN 等）时，提示用户确认后再生成
+    # migradiff 退出码语义：0=无差异；1=错误（destructive 拦截时 stderr 含 Destructive）；2=有差异（stdout 即 SQL）
+    if ($migraExit -eq 1 -and $migraErr -match "Destructive") {
+        Write-Step "差异包含破坏性操作（DROP TABLE/COLUMN 等），migradiff 默认拦截" "WARN"
+        Write-Host "$migraErr" -ForegroundColor Yellow
+        $forceConfirm = Read-Host "  确认包含破坏性操作？输入 'YES' 使用 --force-destructive 生成完整差异"
+        if ($forceConfirm -ne "YES") {
+            Write-Step "用户取消，增量更新已跳过" "WARN"
+            $plainPwd = $null; [System.GC]::Collect()
+            exit 0
+        }
+        Write-Step "正在使用 --force-destructive 重新对比..." "INFO"
+        $diffOutput = (& $migradiffExe --force-destructive @migraArgs 2>$migraStderr) -join "`n"
+        $migraExit = $LASTEXITCODE
+        $migraErr = if (Test-Path $migraStderr) { Get-Content $migraStderr -Raw } else { "" }
+        Remove-Item $migraStderr -Force -ErrorAction SilentlyContinue
+        # force 模式下：0=无差异、2=有差异，均视为成功
+        if ($migraExit -ne 0 -and $migraExit -ne 2) {
+            Write-Step "migradiff 执行失败: $migraErr" "ERROR"; exit 1
+        }
+    } elseif ($migraExit -ne 0 -and $migraExit -ne 2) {
+        Write-Step "migradiff 执行失败: $migraErr" "ERROR"; exit 1
     }
 
-    if ([string]::IsNullOrWhiteSpace($apgdiffOutput)) {
+    # 清理临时库与临时文件
+    & $dropdbExe --if-exists -U postgres -h localhost -p $DbPort $tmpDbProd 2>&1 | Out-Null
+    & $dropdbExe --if-exists -U postgres -h localhost -p $DbPort $tmpDbPkg 2>&1 | Out-Null
+    Remove-Item $localProdSchema, $pkgSchemaSql -Force -ErrorAction SilentlyContinue
+
+    if ([string]::IsNullOrWhiteSpace($diffOutput)) {
         Write-Step "生产库与发布包 schema 完全一致，无需更新" "OK"
-        Invoke-Ssh "rm -f $remoteDump" | Out-Null
-        Remove-Item $localDumpSchema, $localProdSchema -Force -ErrorAction SilentlyContinue
     } else {
         # 统计差异
-        $createCount = ([regex]::Matches($apgdiffOutput, 'CREATE\s+(TABLE|INDEX|SEQUENCE|FUNCTION|TRIGGER|VIEW|TYPE)', 'IgnoreCase')).Count
-        $alterCount  = ([regex]::Matches($apgdiffOutput, 'ALTER\s+TABLE', 'IgnoreCase')).Count
-        $dropCount   = ([regex]::Matches($apgdiffOutput, 'DROP\s+(TABLE|INDEX|SEQUENCE|FUNCTION|TRIGGER|VIEW|TYPE)', 'IgnoreCase')).Count
-
+        $createCount = ([regex]::Matches($diffOutput, 'CREATE\s+(TABLE|INDEX|SEQUENCE|FUNCTION|TRIGGER|VIEW|TYPE)', 'IgnoreCase')).Count
+        $alterCount  = ([regex]::Matches($diffOutput, 'ALTER\s+TABLE', 'IgnoreCase')).Count
+        $dropCount   = ([regex]::Matches($diffOutput, 'DROP\s+(TABLE|INDEX|SEQUENCE|FUNCTION|TRIGGER|VIEW|TYPE)', 'IgnoreCase')).Count
         Write-Step "差异统计: CREATE=$createCount, ALTER=$alterCount, DROP=$dropCount" "INFO"
 
-        # 显示差异预览
+        # 显示差异预览（前 40 行）
         Write-Host ""
         Write-Host "────────────────────────────────────────────────────────────────" -ForegroundColor Yellow
         Write-Host "  差异 SQL 预览（前 40 行）:" -ForegroundColor White
         Write-Host "────────────────────────────────────────────────────────────────" -ForegroundColor Gray
-        $preview = $apgdiffOutput -split "`n" | Select-Object -First 40
+        $preview = $diffOutput -split "`n" | Select-Object -First 40
         foreach ($line in $preview) {
             $color = "Gray"
             if ($line -match '^\s*CREATE\s') { $color = "Green" }
@@ -294,10 +315,8 @@ if ($Incremental) {
             elseif ($line -match '^\s*DROP\s') { $color = "Red" }
             Write-Host "  $line" -ForegroundColor $color
         }
-        $totalLines = ($apgdiffOutput -split "`n").Count
-        if ($totalLines -gt 40) {
-            Write-Host "  ... (共 ${totalLines} 行)" -ForegroundColor DarkGray
-        }
+        $totalLines = ($diffOutput -split "`n").Count
+        if ($totalLines -gt 40) { Write-Host "  ... (共 ${totalLines} 行)" -ForegroundColor DarkGray }
         Write-Host "────────────────────────────────────────────────────────────────" -ForegroundColor Gray
         Write-Host ""
 
@@ -306,8 +325,6 @@ if ($Incremental) {
         $confirm = Read-Host -Prompt "  请输入 'YES' 确认执行（其他任意键取消）"
         if ($confirm -ne "YES") {
             Write-Step "用户取消执行，增量更新已跳过" "WARN"
-            Invoke-Ssh "rm -f $remoteDump" | Out-Null
-            Remove-Item $localDumpSchema, $localProdSchema -Force -ErrorAction SilentlyContinue
             $plainPwd = $null; [System.GC]::Collect()
             exit 0
         }
@@ -318,21 +335,25 @@ if ($Incremental) {
         $diffHeader = @"
 -- EAMS2026 增量更新 SQL
 -- 生成时间: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
--- 从生产库 → 发布包 schema 差异
+-- 从生产库 → 发布包 schema 差异（migradiff 生成）
 
 "@
-        Set-Content -Path $localDiffFile -Value ($diffHeader + $apgdiffOutput) -Encoding UTF8
-
+        # 无 BOM UTF-8 写入（PS5.1 的 Set-Content -Encoding UTF8 会带 BOM，psql 首行会报错）
+        [System.IO.File]::WriteAllText($localDiffFile, ($diffHeader + $diffOutput), (New-Object System.Text.UTF8Encoding($false)))
         $remoteDiffFile = "/tmp/diff_${backupSuffix}.sql"
         Write-Step "正在上传差异 SQL..." "INFO"
         $fullArgs = $sshOpts + @("-scp", "-l", $Config.SshUser) + $pwdArg + @($localDiffFile, "${Hostname}:${remoteDiffFile}")
         & $pscp @fullArgs 2>&1 | Out-Null
 
-        # 执行差异 SQL
         Write-Step "正在应用差异 SQL..." "INFO"
         $applyResult = Invoke-Ssh "sudo -u postgres psql -d $DbName -v ON_ERROR_STOP=1 -f $remoteDiffFile 2>&1; echo APPLY_EXIT:`$?"
         if (("$applyResult") -match "APPLY_EXIT:0") {
             Write-Step "差异 SQL 应用成功" "OK"
+            # 修复属主与权限：差异 DDL 以 postgres 执行，新对象属主为 postgres → 转给 eams_user
+            Write-Step "正在修复属主与权限 (eams_user)..." "INFO"
+            $permFix = "REASSIGN OWNED BY postgres TO eams_user; GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO eams_user; GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO eams_user; GRANT ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public TO eams_user; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO eams_user; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO eams_user;"
+            Invoke-Ssh "sudo -u postgres psql -d $DbName -c `"$permFix`" 2>&1; echo PERM_EXIT:`$?" | Out-Null
+            Write-Step "属主与权限修复完成" "OK"
         } else {
             Write-Step "差异 SQL 应用失败: $applyResult" "ERROR"
             Write-Step "生产库备份: ${remoteBackup}" "WARN"
@@ -341,8 +362,8 @@ if ($Incremental) {
         }
 
         # 清理
-        Invoke-Ssh "rm -f $remoteDump $remoteDiffFile" | Out-Null
-        Remove-Item $localDumpSchema, $localProdSchema, $localDiffFile -Force -ErrorAction SilentlyContinue
+        Invoke-Ssh "rm -f $remoteDiffFile" | Out-Null
+        Remove-Item $localDiffFile -Force -ErrorAction SilentlyContinue
     }
 } else {
     # ── 全量模式：删除旧库 → 创建新库 → pg_restore 恢复 ──
@@ -371,8 +392,9 @@ if ($Incremental) {
         Write-Step "旧数据库已删除" "OK"
         Start-Sleep -Seconds 2
     }
-    Write-Step "创建数据库 $DbName ..." "INFO"
-    $createResult = Invoke-Ssh "sudo -u postgres createdb $DbName 2>&1; echo CREATE_EXIT:`$?"
+    # 以 eams_user 为属主创建数据库，保证应用连接用户拥有全部权限
+    Write-Step "创建数据库 $DbName (属主 eams_user) ..." "INFO"
+    $createResult = Invoke-Ssh "sudo -u postgres createdb -O eams_user $DbName 2>&1; echo CREATE_EXIT:`$?"
     if (("$createResult") -notmatch "CREATE_EXIT:0") {
         Write-Step "创建数据库失败: $createResult" "ERROR"; exit 1
     }
@@ -383,8 +405,9 @@ if ($Incremental) {
     if (("$verifyDb") -notmatch "VERIFY_EXIT:0") {
         Write-Step "数据库验证失败: $verifyDb" "ERROR"; exit 1
     }
+    # 保留 dump 中的属主与权限（去掉 --no-owner --no-acl），恢复后属主为 eams_user
     Write-Step "正在还原..." "INFO"
-    $result = Invoke-Ssh "sudo -u postgres pg_restore -d $DbName --no-owner --no-acl ${remoteDump} 2>&1; echo RESTORE_EXIT:`$?"
+    $result = Invoke-Ssh "sudo -u postgres pg_restore -d $DbName ${remoteDump} 2>&1; echo RESTORE_EXIT:`$?"
     if (("$result") -match "RESTORE_EXIT:0") { Write-Step "数据库恢复成功" "OK" }
     else { Write-Step "数据库恢复失败（部分错误可忽略，查看上方输出）: $result" "ERROR"; exit 1 }
 

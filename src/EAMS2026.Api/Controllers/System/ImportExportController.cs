@@ -1,3 +1,4 @@
+using EAMS2026.Application.Common.Interfaces.System;
 using EAMS2026.Application.Services.System;
 using EAMS2026.Domain.DTOs.System;
 using EAMS2026.Domain.Entities.System;
@@ -23,21 +24,39 @@ namespace EAMS2026.Api.Controllers.System;
 public class ImportExportController : BaseController
 {
     private readonly ExcelService _excelService;
-    private readonly DepartmentService _departmentService;
-    private readonly EmployeeService _employeeService;
-    private readonly UserService _userService;
-    private readonly RoleService _roleService;
-    private readonly PermissionService _permissionService;
+    private readonly IDepartmentService _departmentService;
+    private readonly IEmployeeService _employeeService;
+    private readonly IUserService _userService;
+    private readonly IRoleService _roleService;
+    private readonly IPermissionService _permissionService;
     private readonly IAttendanceRepository _attendanceRepository;
+    private readonly IAuthorizationService _authorizationService;
+
+    /// <summary>导入/导出模块 → 所需权限码映射（S1 安全加固：任意登录用户不再可导入导出任意模块）</summary>
+    private static readonly Dictionary<string, string> ModulePermissionMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["department"] = "department",
+        ["employee"] = "employee",
+        ["user"] = "user",
+        ["role"] = "role",
+        ["permission"] = "permission",
+        ["day-type"] = "attendance",
+        ["scheme-class"] = "attendance",
+        ["plan-time"] = "attendance",
+        ["holiday"] = "attendance",
+        ["fee-calculator"] = "attendance",
+        ["employee-class-ref"] = "attendance"
+    };
 
     public ImportExportController(
         ExcelService excelService,
-        DepartmentService departmentService,
-        EmployeeService employeeService,
-        UserService userService,
-        RoleService roleService,
-        PermissionService permissionService,
-        IAttendanceRepository attendanceRepository)
+        IDepartmentService departmentService,
+        IEmployeeService employeeService,
+        IUserService userService,
+        IRoleService roleService,
+        IPermissionService permissionService,
+        IAttendanceRepository attendanceRepository,
+        IAuthorizationService authorizationService)
     {
         _excelService = excelService;
         _departmentService = departmentService;
@@ -46,11 +65,23 @@ public class ImportExportController : BaseController
         _roleService = roleService;
         _permissionService = permissionService;
         _attendanceRepository = attendanceRepository;
+        _authorizationService = authorizationService;
+    }
+
+    /// <summary>校验当前用户是否有指定模块的导入/导出权限</summary>
+    private async Task<bool> HasModulePermissionAsync(string module)
+    {
+        if (!ModulePermissionMap.TryGetValue(module.ToLowerInvariant(), out var permissionCode))
+            return false; // 未知模块由各方法 switch 统一返回"不支持"
+        var result = await _authorizationService.AuthorizeAsync(User, null, permissionCode);
+        return result.Succeeded;
     }
 
     [HttpGet("export/{module}")]
     public async Task<IActionResult> Export(string module)
     {
+        if (!await HasModulePermissionAsync(module))
+            return Forbid();
         byte[] excelBytes;
         string fileName;
 
@@ -244,8 +275,10 @@ public class ImportExportController : BaseController
     }
 
     [HttpGet("template/{module}")]
-    public IActionResult DownloadTemplate(string module)
+    public async Task<IActionResult> DownloadTemplate(string module)
     {
+        if (!await HasModulePermissionAsync(module))
+            return Forbid();
         string[] columns;
         string fileName;
 
@@ -315,8 +348,11 @@ public class ImportExportController : BaseController
     }
 
     [HttpPost("import/{module}")]
+    [RequestSizeLimit(10 * 1024 * 1024)] // 10MB 上限（防回归：勿移除）——防 zip 炸弹解压放大 / 大文件耗尽内存
     public async Task<IActionResult> Import(string module, IFormFile file, [FromQuery] bool overwrite = false)
     {
+        if (!await HasModulePermissionAsync(module))
+            return Forbid();
         if (file == null || file.Length == 0)
             return Fail("请选择要导入的文件");
 
@@ -400,7 +436,7 @@ public class ImportExportController : BaseController
                     // Update existing department
                     existingDept.Name = row["部门名称"]?.ToString() ?? "";
                     existingDept.SortOrder = int.TryParse(row["排序"]?.ToString(), out var sortVal) ? sortVal : 0;
-                    existingDept.Status = row["状态"]?.ToString() == "0" ? false : true;
+                    existingDept.Status = ParseImportStatus(row["状态"]?.ToString());
 
                     // Resolve parent by code instead of old ID
                     var pIdStr = row["上级部门ID"]?.ToString();
@@ -432,7 +468,7 @@ public class ImportExportController : BaseController
                     Code = code,
                     ParentId = resolvedParentId,
                     SortOrder = int.TryParse(row["排序"]?.ToString(), out var sort) ? sort : 0,
-                    Status = row["状态"]?.ToString() == "0" ? false : true
+                    Status = ParseImportStatus(row["状态"]?.ToString())
                 };
 
                 var (success, msg) = await _departmentService.CreateAsync(dept, operatorId);
@@ -506,7 +542,7 @@ public class ImportExportController : BaseController
                     existingEmployee.DepartmentId = empDeptId;
                     existingEmployee.Position = row["职位"]?.ToString();
                     existingEmployee.HireDate = DateOnly.TryParse(row["入职日期"]?.ToString(), out var hireDateVal) ? hireDateVal : null;
-                    existingEmployee.Status = row["状态"]?.ToString() == "0" ? false : true;
+                    existingEmployee.Status = ParseImportStatus(row["状态"]?.ToString());
 
                     var (updSuccess, updMsg) = await _employeeService.UpdateAsync(existingEmployee, operatorId);
                     if (updSuccess) successCount++;
@@ -535,7 +571,7 @@ public class ImportExportController : BaseController
                     DepartmentId = resolvedDeptId,
                     Position = row["职位"]?.ToString(),
                     HireDate = DateOnly.TryParse(row["入职日期"]?.ToString(), out var hireDate) ? hireDate : null,
-                    Status = row["状态"]?.ToString() == "0" ? false : true
+                    Status = ParseImportStatus(row["状态"]?.ToString())
                 };
 
                 var (success, msg) = await _employeeService.CreateAsync(employee, operatorId);
@@ -564,8 +600,17 @@ public class ImportExportController : BaseController
         // Pre-load all employees for lookup
         var allEmployees = await _employeeService.GetAllAsync();
         var employeeByNo = allEmployees.ToDictionary(e => e.EmployeeNo, e => e);
-        var employeeByName = allEmployees.GroupBy(e => e.Name)
-            .ToDictionary(g => g.Key, g => g.First());
+        // B-R3 修复：仅唯一姓名可安全按名匹配；重名姓名不再静默取第一条（会误关联到错误员工），
+        // 改为标记为歧义，命中时要求补全工号精确匹配。
+        var employeeByName = allEmployees
+            .GroupBy(e => e.Name)
+            .Where(g => g.Count() == 1 && !string.IsNullOrWhiteSpace(g.Key))
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var duplicateEmployeeNames = allEmployees
+            .GroupBy(e => e.Name)
+            .Where(g => g.Count() > 1 && !string.IsNullOrWhiteSpace(g.Key))
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.Ordinal);
 
         for (int i = 0; i < table.Rows.Count; i++)
         {
@@ -599,6 +644,13 @@ public class ImportExportController : BaseController
                 }
                 else if (!string.IsNullOrWhiteSpace(employeeName))
                 {
+                    // B-R3 修复：重名姓名视为歧义，拒绝按名匹配，要求补全工号
+                    if (duplicateEmployeeNames.Contains(employeeName))
+                    {
+                        failCount++;
+                        errors.Add($"第{i + 2}行: 员工姓名 '{employeeName}' 存在重名，请使用员工工号精确匹配");
+                        continue;
+                    }
                     if (employeeByName.TryGetValue(employeeName, out var emp))
                         resolvedEmployeeId = emp.Id;
                 }
@@ -613,7 +665,7 @@ public class ImportExportController : BaseController
                         continue;
                     }
 
-                    existingUser.Status = row["状态"]?.ToString() == "0" ? false : true;
+                    existingUser.Status = ParseImportStatus(row["状态"]?.ToString());
                     existingUser.EmployeeId = resolvedEmployeeId;
 
                     var password = row["密码"]?.ToString();
@@ -639,7 +691,7 @@ public class ImportExportController : BaseController
                     Username = username,
                     PasswordHash = passwordHash,
                     EmployeeId = resolvedEmployeeId,
-                    Status = row["状态"]?.ToString() == "0" ? false : true
+                    Status = ParseImportStatus(row["状态"]?.ToString())
                 };
 
                 var (success, msg, _) = await _userService.CreateAsync(user, operatorId);
@@ -691,7 +743,7 @@ public class ImportExportController : BaseController
 
                     existingRole.Name = row["角色名称"]?.ToString() ?? "";
                     existingRole.Description = row["描述"]?.ToString();
-                    existingRole.Status = row["状态"]?.ToString() == "0" ? false : true;
+                    existingRole.Status = ParseImportStatus(row["状态"]?.ToString());
 
                     var updRequest = new RoleUpdateRequest
                     {
@@ -713,7 +765,7 @@ public class ImportExportController : BaseController
                     Name = row["角色名称"]?.ToString() ?? "",
                     Code = code,
                     Description = row["描述"]?.ToString(),
-                    Status = row["状态"]?.ToString() == "0" ? false : true
+                    Status = ParseImportStatus(row["状态"]?.ToString())
                 };
 
                 var (success, msg) = await _roleService.CreateAsync(roleCreateRequest, operatorId);
@@ -956,7 +1008,7 @@ public class ImportExportController : BaseController
                                 failCount++; errors.Add($"第{i + 2}行: 日期格式错误"); continue;
                             }
                             var existing = (await _attendanceRepository.GetHolidaysAsync(null))
-                                .FirstOrDefault(h => h.SDate.Date == sDate.Date);
+                                .FirstOrDefault(h => h.SDate == DateOnly.FromDateTime(sDate));
                             if (existing != null)
                             {
                                 if (!overwrite) { duplicateCount++; continue; }
@@ -974,7 +1026,7 @@ public class ImportExportController : BaseController
                                 await _attendanceRepository.AddHolidayAsync(new AttendanceHoliday
                                 {
                                     IYear = int.TryParse(row["年份"]?.ToString(), out var yr) ? yr : sDate.Year,
-                                    SDate = sDate,
+                                    SDate = DateOnly.FromDateTime(sDate),
                                     SName = row["假日名称"]?.ToString(),
                                     SDescription = row["描述"]?.ToString(),
                                     BTime = TimeSpan.TryParse(row["开始时间"]?.ToString(), out var bTime) ? bTime : null,
@@ -1084,6 +1136,24 @@ public class ImportExportController : BaseController
         }
         Walk(items);
         return result;
+    }
+
+    /// <summary>
+    /// B-R4 修复：统一解析导入模板的"状态"列。
+    /// 原实现 `row["状态"] == "0" ? false : true` 为脆弱字符串比较（非 "0" 一律当启用），
+    /// 无法识别脏数据；现统一语义：0/禁用/false → false，1/启用/true → true，空 → true（默认启用），
+    /// 其它值抛异常，由各导入方法的 try-catch 归入"数据格式错误"。
+    /// </summary>
+    private static bool ParseImportStatus(string? raw)
+    {
+        var v = raw?.Trim();
+        if (string.IsNullOrEmpty(v)) return true; // 空 → 默认启用
+        return v switch
+        {
+            "0" or "禁用" or "false" => false,
+            "1" or "启用" or "true" => true,
+            _ => throw new FormatException($"无法识别的状态值 '{v}'（应为 0/1 或 启用/禁用）")
+        };
     }
 
     private static DataTable BuildDataTable<T>(IEnumerable<T> items, params (string columnName, Func<T, object?> valueGetter)[] columns)

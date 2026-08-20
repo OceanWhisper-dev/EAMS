@@ -1,6 +1,6 @@
 # 构建与发布
 
-> 属于：02-deployer | 类型：version-locked | 文档版本：v0.5.2026.0730
+> 属于：02-deployer | 类型：version-locked | 文档版本：v0.6.2026.0820
 
 ---
 
@@ -41,4 +41,13 @@ publish/
 
 ```powershell
 .\scripts\publish.ps1
+```
+
+脚本参数（可跳过指定端构建，仅打包已有产物）：
+
+```powershell
+.\scripts\publish.ps1 -SkipBackend         # 仅跳过后端构建（保留已有 api/ 产物）
+.\scripts\publish.ps1 -SkipFrontend        # 仅跳过前端构建（保留已有 web/dist 产物）
+.\scripts\publish.ps1 -SkipBackend -SkipFrontend   # 前后端构建都跳过（仅打包 + 备份数据库）
+.\scripts\publish.ps1 -SkipDatabase        # 跳过数据库备份
 ```

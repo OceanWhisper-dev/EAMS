@@ -22,11 +22,14 @@
     仅备份，不部署（仅对数据库有效，走 lxc137 -BackupOnly）
 .PARAMETER Incremental
     增量更新数据库：仅应用 schema 差异，不删除生产库（走 lxc137 -Incremental）
+.PARAMETER Sdzc
+    同时部署 sdzcOrder 政采订单静态站（web-static/sdzcOrder → /var/www/sdzc/sdzcOrder，走 deploy-sdzc.ps1）
 .EXAMPLE
     .\scripts\deploy-production.ps1
     .\scripts\deploy-production.ps1 -SkipDatabase
     .\scripts\deploy-production.ps1 -Lxc131Only
     .\scripts\deploy-production.ps1 -Incremental
+    .\scripts\deploy-production.ps1 -Sdzc
 .NOTES
     三个子脚本位于 scripts/ 目录：
       deploy-lxc137.ps1 — PostgreSQL
@@ -44,6 +47,7 @@ param(
     [switch]$SkipNginx,
     [switch]$BackupOnly,
     [switch]$Incremental,
+    [switch]$Sdzc,
     [switch]$AcceptHostKeys
 )
 
@@ -164,6 +168,31 @@ if ($run132) {
     Write-Host ""
 } else {
     Write-Step "跳过 lxc132 (Nginx)" "WARN"
+}
+
+# -- 4. sdzcOrder 静态站（可选，-Sdzc） --
+if ($Sdzc) {
+    Write-Host "------------------------------------------------" -ForegroundColor Magenta
+    Write-Host "  [4/4] 部署 sdzcOrder 静态站（政采订单）" -ForegroundColor Magenta
+    Write-Host "------------------------------------------------" -ForegroundColor Magenta
+
+    $sdzcScript = Join-Path $scriptDir "deploy-sdzc.ps1"
+    if (-not (Test-Path $sdzcScript)) {
+        Write-Step "deploy-sdzc.ps1 未找到: $sdzcScript" "ERROR"; exit 1
+    }
+
+    $paramsSdzc = @{}
+    if ($AcceptHostKeys) { $paramsSdzc.AcceptHostKeys = $true }
+    # 政采静态站改由 API 提供（/gpo + JWT 鉴权），一键部署时同步生成 Nginx 反代配置
+    $paramsSdzc.ConfigureNginx = $true
+
+    & $sdzcScript @paramsSdzc
+    if ($LASTEXITCODE -ne 0) {
+        Write-Step "sdzcOrder 部署失败，终止执行" "ERROR"; $exitCode = 1; exit 1
+    }
+    Write-Host ""
+} else {
+    Write-Step "跳过 sdzcOrder 静态站（加 -Sdzc 部署）" "WARN"
 }
 
 # ================================================================

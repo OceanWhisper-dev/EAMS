@@ -115,6 +115,13 @@ public class EmployeeRepository : IEmployeeRepository
     public async Task<bool> HardDeleteAsync(long id)
     {
         using var conn = _connectionFactory.CreateConnection();
+        // 设计决策（B-EMP 恢复）：永久删除员工时【故意不】先删关联用户——
+        // sys_users.employee_id 外键 users_employee_id_fkey 无级联（NO ACTION），
+        // 直接 DELETE 员工会撞 23503 外键约束，这是数据完整性保护，应保留：
+        // 用户需先在「用户管理」处理关联账号后再永久删除员工。
+        // 错误提示由全局 ExceptionMiddleware 将 23503 映射为 400 + 中文原因
+        // （"操作失败：该记录仍被其他数据引用，请先清理关联数据后再操作"）。
+        // 勿改回"先删关联用户"（会静默级联删除账号，属破坏性行为）。
         return await conn.ExecuteAsync("DELETE FROM sys_employees WHERE id = @Id", new { Id = id }) > 0;
     }
 }

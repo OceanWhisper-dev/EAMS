@@ -170,7 +170,10 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
                         var dict = (IDictionary<string, object?>)first;
                         columns = dict.Keys.ToList();
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "[QueryDispatches] 动态结果集列名提取失败");
+                    }
                 }
                 _logger.LogInformation("[QueryDispatches] 列名列表: {Columns}", string.Join(", ", columns));
 
@@ -241,6 +244,30 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
         }, "GetDispatchByCode", null);
     }
 
+    /// <summary>
+    /// 按ID查询销售订单编码 (cSOCode)
+    /// </summary>
+    public async Task<string?> GetOrderCodeAsync(int soid)
+    {
+        return await SafeErpQueryAsync<string?>(async conn =>
+        {
+            return await conn.ExecuteScalarAsync<string?>(
+                "SELECT cSOCode FROM SO_SOMain WHERE id = @Soid", new { Soid = soid });
+        }, "GetOrderCode", null);
+    }
+
+    /// <summary>
+    /// 按ID查询发货单编码 (cDLCode)
+    /// </summary>
+    public async Task<string?> GetDispatchCodeAsync(int dlid)
+    {
+        return await SafeErpQueryAsync<string?>(async conn =>
+        {
+            return await conn.ExecuteScalarAsync<string?>(
+                "SELECT cDLCode FROM DispatchList WHERE dlid = @Dlid", new { Dlid = dlid });
+        }, "GetDispatchCode", null);
+    }
+
     public async Task<bool> UpdateOrderCustomerAsync(int soid, string newCusCode, string newCusName)
     {
         return await SafeErpQueryAsync<bool>(async conn =>
@@ -250,6 +277,87 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
             var rows = await conn.ExecuteAsync(sql, new { NewCusCode = newCusCode, NewCusName = newCusName, Soid = soid });
             return rows > 0;
         }, "UpdateOrderCustomer", false);
+    }
+
+    public async Task<(bool OrderSuccess, List<int> SkippedDispatchIds, List<int> FailedDispatchIds)>
+        UpdateOrderCustomerWithDispatchesAsync(int soid, string newCusCode, string newCusName, IEnumerable<int> dispatchIds)
+    {
+        // B-R2 修复：订单 + 关联发货单客户修改放入同一个 U8 SQL Server 事务。
+        // 原实现为订单与各发货单独立连接、独立提交（SafeErpQueryAsync 每次新建连接），
+        // 中途失败会部分成功造成 U8 数据不一致；此处单连接 + 显式事务，任一失败整体回滚。
+        // 注意：参数为 IEnumerable，方法内多次遍历（foreach/Count/ToList），先一次性物化避免惰性源多枚举。
+        var dispatchIdList = dispatchIds.ToList();
+        try
+        {
+            using var conn = _erpConn.CreateConnection();
+            conn.Open();
+            using var tx = conn.BeginTransaction();
+            try
+            {
+                // 1. 更新订单客户
+                var orderSql = @"UPDATE SO_SOMain SET cCusCode = @NewCusCode, cCusName = @NewCusName
+                                 WHERE id = @Soid";
+                var orderRows = await conn.ExecuteAsync(orderSql,
+                    new { NewCusCode = newCusCode, NewCusName = newCusName, Soid = soid }, tx);
+                if (orderRows <= 0)
+                {
+                    tx.Rollback();
+                    _logger.LogWarning("[UpdateOrderCustomerWithDispatches] 订单 {Soid} 更新失败，已回滚", soid);
+                    return (false, new List<int>(), dispatchIdList);
+                }
+
+                // 2. 逐个更新未审核发货单（已审核跳过，不视为失败）
+                var skipped = new List<int>();
+                var failed = new List<int>();
+                foreach (var dlid in dispatchIdList)
+                {
+                    var isUnverified = await conn.ExecuteScalarAsync<int>(
+                        "SELECT COUNT(1) FROM DispatchList WHERE dlid = @Dlid AND (cVerifier IS NULL OR cVerifier = '')",
+                        new { Dlid = dlid }, tx) > 0;
+                    if (!isUnverified)
+                    {
+                        skipped.Add(dlid);
+                        continue;
+                    }
+                    var dispatchSql = @"UPDATE DispatchList SET cCusCode = @NewCusCode, cCusName = @NewCusName
+                                        WHERE dlid = @Dlid AND (cVerifier IS NULL OR cVerifier = '')";
+                    var rows = await conn.ExecuteAsync(dispatchSql,
+                        new { NewCusCode = newCusCode, NewCusName = newCusName, Dlid = dlid }, tx);
+                    if (rows <= 0)
+                        failed.Add(dlid);
+                }
+
+                if (failed.Count > 0)
+                {
+                    // 任一发货单失败 → 整体回滚，保证订单与发货单一致
+                    tx.Rollback();
+                    _logger.LogWarning("[UpdateOrderCustomerWithDispatches] 发货单更新失败 {FailedIds}，已整体回滚订单客户修改",
+                        string.Join(",", failed));
+                    return (false, skipped, failed);
+                }
+
+                tx.Commit();
+                _logger.LogInformation("[UpdateOrderCustomerWithDispatches] 事务提交: 订单 {Soid}, 跳过 {SkipCount}, 更新 {UpdatedCount}",
+                    soid, skipped.Count, dispatchIdList.Count - skipped.Count);
+                return (true, skipped, failed);
+            }
+            catch (Exception ex)
+            {
+                tx.Rollback();
+                _logger.LogWarning(ex, "[UpdateOrderCustomerWithDispatches] 事务执行异常，已回滚: {Message}", ex.Message);
+                return (false, new List<int>(), dispatchIdList);
+            }
+        }
+        catch (DbException ex)
+        {
+            _logger.LogWarning(ex, "ERP SQL Server 操作失败 [UpdateOrderCustomerWithDispatches]: {Message}", ex.Message);
+            return (false, new List<int>(), dispatchIdList);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "ERP 数据源配置错误 [UpdateOrderCustomerWithDispatches]: {Message}", ex.Message);
+            return (false, new List<int>(), dispatchIdList);
+        }
     }
 
     public async Task<bool> UpdateDispatchCustomerAsync(int dlid, string newCusCode, string newCusName)
@@ -341,6 +449,12 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
         AddCondition(sb, dp, "m.cSOCode LIKE @VouchCode", "VouchCode", param.VouchCode != null ? $"%{param.VouchCode}%" : null);
         AddCondition(sb, dp, "m.dDate >= @VouchDateFrom", "VouchDateFrom", param.VouchDateFrom);
         AddCondition(sb, dp, "m.dDate <= @VouchDateTo", "VouchDateTo", param.VouchDateTo);
+        // 数据权限：限定的销售员编码（U8 cPersonCode IN）
+        if (param.SalespersonCodes is { Length: > 0 })
+        {
+            sb.Append(" AND m.cPersonCode IN @SalespersonCodes");
+            dp.Add("SalespersonCodes", param.SalespersonCodes);
+        }
 
         return (sb.ToString(), dp);
     }
@@ -356,6 +470,12 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
         AddCondition(sb, dp, "d.cPersonCode = @CusPPerson", "CusPPerson", param.CusPPerson);
         AddCondition(sb, dp, "d.cDLCode LIKE @VouchCode", "VouchCode", param.VouchCode != null ? $"%{param.VouchCode}%" : null);
         AddCondition(sb, dp, "d.dDate >= @VouchDateFrom", "VouchDateFrom", param.VouchDateFrom);
+        // 数据权限：限定的销售员编码（U8 cPersonCode IN）
+        if (param.SalespersonCodes is { Length: > 0 })
+        {
+            sb.Append(" AND d.cPersonCode IN @SalespersonCodes");
+            dp.Add("SalespersonCodes", param.SalespersonCodes);
+        }
         AddCondition(sb, dp, "d.dDate <= @VouchDateTo", "VouchDateTo", param.VouchDateTo);
 
         // 审核状态过滤
@@ -381,6 +501,12 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
         AddCondition(sb, dp, "d.cPersonCode = @CusPPerson", "CusPPerson", param.CusPPerson);
         AddCondition(sb, dp, "d.dDate >= @VouchDateFrom", "VouchDateFrom", param.VouchDateFrom);
         AddCondition(sb, dp, "d.dDate <= @VouchDateTo", "VouchDateTo", param.VouchDateTo);
+        // 数据权限：限定的销售员编码（U8 cPersonCode IN）
+        if (param.SalespersonCodes is { Length: > 0 })
+        {
+            sb.Append(" AND d.cPersonCode IN @SalespersonCodes");
+            dp.Add("SalespersonCodes", param.SalespersonCodes);
+        }
 
         return (sb.ToString(), dp);
     }

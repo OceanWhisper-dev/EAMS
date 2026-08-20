@@ -84,8 +84,10 @@ const loading = ref(false)
 const submitting = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
-const list = ref<any[]>([])
-const dayTypes = ref<any[]>([])
+// Q2-any 收敛：行接口（字段按模板使用抽取）
+interface PlanTimeRow { id: number; planName: string; dayTypeId: number; description?: string; bTime: string; eTime: string }
+const list = ref<PlanTimeRow[]>([])
+const dayTypes = ref<{ id: number; dayTypeName: string; dayTypeCaption?: string }[]>([])
 const searchName = ref('')
 const searchDayTypeId = ref<number | undefined>()
 const formRef = ref<FormInstance>()

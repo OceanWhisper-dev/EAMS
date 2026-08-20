@@ -1,52 +1,56 @@
-# EAMS2026 数据库迁移文件说明
+# EAMS2026 数据库脚本说明
 
-## 目录结构
+## 目录结构（2026-08-18 整合后）
 
-此目录包含两种迁移文件：
+脚本按三类组织，与项目 SQL 分类规则一致（见 `docs/02-deployer/05-database-init.md`）：
 
-### 合并后的新文件（7 个）
-
-| 文件 | 合并来源 | 说明 |
+| 目录 | 内容 | 部署时机 |
 |---|---|---|
-| `001_CoreSchema.sql` | 原 001~007 | 核心表 + 消息 + 仪表盘 + 数据权限，建表即最终形态 |
-| `002_AttendanceSchema.sql` | 原 008~018 | 考勤表 + HWATT/钉钉同步表，跳过废弃表，含所有列 |
-| `003_AttendancePermissions.sql` | 原 010b+011+015 | 考勤模块菜单 + 子页面 + 按钮权限 |
-| `004_AttendanceDataFix.sql` | 原 016+017+019+020+021 | 考勤数据去重、自动映射、序列修复 |
-| `005_ReportSchema.sql` | 原 022~043 | 报表表 + ERP 设置表 + 透视表/视图配置 |
-| `006_ReportPermissions.sql` | 原 024+026+027+032+042 | 报表权限（erp-report:* 格式） |
-| `007_ErpVouchModify.sql` | 原 030~033+042 | ERP 单据修改表 + 权限 + ERP 设置子菜单权限 |
+| `schema/` | 各模块 DDL（建表/索引/视图/函数，system/attendance/erp/oa/tax 5 文件） | **初始部署必执行** |
+| `basedata/` | 各模块基础数据（权限/角色/菜单/字典/配置种子，system/attendance/erp/oa/tax 5 文件） | **初始部署必执行** |
+| `currentdata/` | 当前数据库业务数据（`pg_dump --data-only` 导出，排除 basedata 基础表与运行日志） | 部署后按需导入 |
 
-### 保留的独立文件
+### 各文件说明
 
-| 文件 | 说明 |
-|---|---|
-| `012_ImportLegacyData.sql` | 历史考勤数据导入（保持独立） |
-| `013_ImportLegacyEventDeclareds.sql` | 历史事件申报导入 |
-| `013_ImportUsersAndEmployees.sql` | 历史用户/员工导入 |
-| `044_SignFormTables.sql` | 签呈审批模块（未开发完成，保持不动） |
-| `045_SignFormPermissions.sql` | 签呈权限 |
-| `046_SignFormContactMapping.sql` | 签呈联系人映射 |
-| `Seed_TestPermissions.sql` | 测试权限数据（`test:*` 前缀） |
+| 目录 | 文件 | 内容 |
+|---|---|---|
+| schema/ | `system_schema.sql` | 系统表（部门/员工/用户/角色/权限/字典/日志/消息/仪表盘/数据权限）+ 数据库备份表 `sys_db_backups`（原 039） |
+| schema/ | `attendance_schema.sql` | 考勤表 + HWATT/钉钉同步表 |
+| schema/ | `erp_schema.sql` | 报表表 + ERP 设置表 + 单据修改表 |
+| schema/ | `oa_schema.sql` | 签呈模板/主表/审批流/附件 + 签呈编号计数器表与生成函数（原 027） |
+| schema/ | `tax_schema.sql` | 税票 5 表 + 批量开票 6 表 + 基础数据 2 表 + 2 视图 |
+| basedata/ | `system_data.sql` | 系统权限/角色/菜单/字典/配置种子 + 数据库备份菜单（原 040） |
+| basedata/ | `attendance_data.sql` | 考勤权限/数据修复 |
+| basedata/ | `erp_data.sql` | ERP 权限 |
+| basedata/ | `oa_data.sql` | 签呈权限/模板种子 |
+| basedata/ | `tax_data.sql` | 税票权限/字段字典/菜单修正 |
+| currentdata/ | `currentdata.sql` | 当前库业务数据（pg_dump data-only，按需导入） |
 
-## 合并后已删除的中间文件
+## 归档说明
 
-以下文件的内容已被吸收到上述 7 个合并文件中，不再需要：
+- **历史编号迁移 `001_*` ~ `040_*`**（含 `Seed_TestPermissions.sql`、`consolidated/`）已归档至 **`backups/sql-archive-20260818/`**，作为增量/审计历史保留（新环境初始部署无需执行，结构/数据已并入上述三类）。
+- 更早历史：`backups/sql-archive-20260810/`、`backups/sql-archive-20260813/`。
 
-`006`, `007`, `010_AlterAttendanceEmployees`, `010_AttendancePermissions`,
-`011`, `015`, `018`, `024`, `025`, `026`, `027`, `028`, `029`,
-`031`, `032`, `033`, `034`, `035`, `036`, `037`, `038`, `039`,
-`040`, `041`, `042`, `043`, `AddDefaultTabToReport`
+## 初始部署执行顺序
 
-## 迁移执行顺序
+```bash
+# 1. 结构（schema 5 个文件，按任意顺序，均为幂等）
+psql -h localhost -U postgres -d eams2026 -f schema/system_schema.sql
+psql -h localhost -U postgres -d eams2026 -f schema/attendance_schema.sql
+psql -h localhost -U postgres -d eams2026 -f schema/erp_schema.sql
+psql -h localhost -U postgres -d eams2026 -f schema/oa_schema.sql
+psql -h localhost -U postgres -d eams2026 -f schema/tax_schema.sql
 
+# 2. 基础数据（basedata 5 个文件）
+psql -h localhost -U postgres -d eams2026 -f basedata/system_data.sql
+psql -h localhost -U postgres -d eams2026 -f basedata/attendance_data.sql
+psql -h localhost -U postgres -d eams2026 -f basedata/erp_data.sql
+psql -h localhost -U postgres -d eams2026 -f basedata/oa_data.sql
+psql -h localhost -U postgres -d eams2026 -f basedata/tax_data.sql
+
+# 3. 按需导入当前业务数据（currentdata）
+psql -h localhost -U postgres -d eams2026 -f currentdata/currentdata.sql
 ```
-001_CoreSchema.sql       → 基础框架
-002_AttendanceSchema.sql → 考勤表结构
-003_AttendancePermissions.sql → 考勤权限（依赖 001 的 sys_permissions）
-004_AttendanceDataFix.sql → 数据修复（依赖 001+002 的表）
-005_ReportSchema.sql     → 报表表结构
-006_ReportPermissions.sql → 报表权限（依赖 001 的 sys_permissions）
-007_ErpVouchModify.sql   → ERP 单据表 + 权限（依赖 001 的 sys_permissions）
-```
 
-签呈模块和种子数据按需执行。
+> 全部文件幂等（IF NOT EXISTS / WHERE NOT EXISTS / ON CONFLICT DO NOTHING / CREATE OR REPLACE），重复执行安全。
+> 完整建库步骤见 `docs/02-deployer/05-database-init.md`。

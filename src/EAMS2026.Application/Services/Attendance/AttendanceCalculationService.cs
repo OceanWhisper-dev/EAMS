@@ -74,7 +74,7 @@ public class AttendanceCalculationService : IAttendanceCalculationService
             var record = new AttendanceRecord
             {
                 EmployeeId = employeeId,
-                SDate = sDate,
+                SDate = DateOnly.FromDateTime(sDate),
                 BAttTime = cardBegin ?? TimeSpan.Zero,
                 EAttTime = cardEnd ?? TimeSpan.Zero,
                 CreatedBy = operatorId,
@@ -220,7 +220,7 @@ public class AttendanceCalculationService : IAttendanceCalculationService
             var newRecord = new AttendanceRecord
             {
                 EmployeeId = employeeId,
-                SDate = scheduleDate,
+                SDate = DateOnly.FromDateTime(scheduleDate),
                 PeriodNo = period2,
                 ClassId = classId,
                 BTime = bTime,
@@ -309,7 +309,7 @@ public class AttendanceCalculationService : IAttendanceCalculationService
         else
         {
             bOverTime = bAttTime == TimeSpan.Zero ? 0 : (int)Math.Ceiling((bTime - bAttTime).TotalMinutes);
-            eOverTime = (int)Math.Ceiling((eAttTime - eTime).TotalMinutes);
+            eOverTime = eAttTime == TimeSpan.Zero ? 0 : (int)Math.Ceiling((eAttTime - eTime).TotalMinutes);  // 修复：缺卡时 eOverTime 置 0（与 bOverTime 对称）
         }
 
         _logger.LogDebug("ReCalculate: emp={EmpId}, date={Date}, bOver={B}, eOver={E}, dayType={DayType}, plan={Plan}",

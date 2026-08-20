@@ -54,27 +54,8 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch } from 'vue'
-import { erpSettingsApi } from '@/api/erpSettings'
+import { erpSettingsApi, type DataSourceDto } from '@/api/erpSettings'
 import { ElMessage, ElMessageBox } from 'element-plus'
-
-/** 统一 API 响应格式 */
-interface ApiResponse<T> {
-  success: boolean
-  data: T
-  message?: string
-}
-
-/** 数据源 DTO */
-interface DataSourceDto {
-  id: number
-  name: string
-  displayName: string
-  dbType: string
-  connectionString: string
-  description?: string
-  sortOrder: number
-  isEnabled: boolean
-}
 
 const props = defineProps<{
   visible: boolean
@@ -146,10 +127,10 @@ async function handleTest() {
   }
   testing.value = true
   try {
-    const res = await erpSettingsApi.testDataSource({
+    await erpSettingsApi.testDataSource({
       dbType: form.dbType,
       connectionString: form.connectionString
-    }) as unknown as ApiResponse<unknown>
+    })
     ElMessage.success('连接成功')
   } catch (e: unknown) {
     const axiosErr = e as { response?: { data?: { message?: string } }; message?: string }
@@ -174,14 +155,11 @@ async function handleSubmit() {
         description: form.description || undefined,
         sortOrder: form.sortOrder,
         isEnabled: form.isEnabled
-      }) as unknown as ApiResponse<{ success?: boolean; message?: string }>
-      if (res.data?.success !== false) {
-        ElMessage.success('更新成功')
-        emit('update:visible', false)
-        emit('saved')
-      } else {
-        ElMessage.error(res.data?.message || '更新失败')
-      }
+      })
+      // 响应拦截器已统一处理 success=false；能走到此处即成功
+      ElMessage.success('更新成功')
+      emit('update:visible', false)
+      emit('saved')
     } else {
       const res = await erpSettingsApi.addDataSource({
         name: form.name,
@@ -191,14 +169,10 @@ async function handleSubmit() {
         description: form.description || undefined,
         sortOrder: form.sortOrder,
         isEnabled: form.isEnabled
-      }) as unknown as ApiResponse<{ success?: boolean; message?: string }>
-      if (res.data?.success !== false) {
-        ElMessage.success('创建成功')
-        emit('update:visible', false)
-        emit('saved')
-      } else {
-        ElMessage.error(res.data?.message || '创建失败')
-      }
+      })
+      ElMessage.success('创建成功')
+      emit('update:visible', false)
+      emit('saved')
     }
   } catch (e: unknown) {
     const errMsg = (e as { message?: string })?.message || '操作失败'

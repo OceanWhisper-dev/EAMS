@@ -73,7 +73,7 @@
         <el-table-column label="目标日期" width="130">
           <template #default="scope">
             <el-tag v-if="selection.includes(scope.row)" type="primary" size="small">
-              {{ getTargetDate() }}
+              {{ targetDate }}
             </el-tag>
             <span v-else>-</span>
           </template>
@@ -105,7 +105,7 @@
       <el-descriptions :column="1" border>
         <el-descriptions-item label="待修改单据数">{{ selection.length }} 条</el-descriptions-item>
         <el-descriptions-item label="目标日期">
-          <el-tag type="danger">{{ getTargetDate() }}</el-tag>
+          <el-tag type="danger">{{ targetDate }}</el-tag>
         </el-descriptions-item>
         <el-descriptions-item label="提示">
           仅修改未审核单据，已审核单据将自动跳过。
@@ -141,7 +141,11 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { vouchModifyApi } from '@/api/erp'
 import { reportApi } from '@/api/report'
+import { useSalespersonScope } from '@/composables/useSalespersonScope'
 import type { UnverifiedDispatchRow, VouchQueryParam } from '@/api/erp'
+
+// C1 修复：统一使用 useSalespersonScope 组合式函数（原此处内联复制实现）
+const { salespersonList, currentSalesperson, isRestrictedSalesperson, filteredSalespersonList } = useSalespersonScope()
 
 const loading = ref(false)
 const submitting = ref(false)
@@ -158,20 +162,6 @@ const query = ref<VouchQueryParam>({
   pageSize: 20
 })
 const queryDateRange = ref<[string, string] | null>(null)
-
-// 业务员下拉
-const salespersonList = ref<{ code: string; name: string }[]>([])
-const currentSalesperson = ref<{ isSalesperson: boolean; salespersonCode?: string; type?: string }>({ isSalesperson: false })
-const isRestrictedSalesperson = computed(() => {
-  if (!currentSalesperson.value?.isSalesperson) return false
-  return currentSalesperson.value.type !== 'supervisor'
-})
-const filteredSalespersonList = computed(() => {
-  if (isRestrictedSalesperson.value) {
-    return salespersonList.value.filter(sp => sp.code === currentSalesperson.value?.salespersonCode)
-  }
-  return salespersonList.value
-})
 
 const rows = ref<UnverifiedDispatchRow[]>([])
 const total = ref(0)
@@ -198,9 +188,8 @@ function getTargetDateRaw(): string {
   return `${y}-${m}-${d}`
 }
 
-function getTargetDate(): string {
-  return manualDate.value || computedTargetDate.value
-}
+// 目标日期：手动选择优先，否则取下月第一个周日（computed 避免模板内函数调用重复执行）
+const targetDate = computed(() => manualDate.value || computedTargetDate.value)
 
 async function handleQuery() {
   loading.value = true
@@ -243,7 +232,7 @@ async function confirmModify() {
   try {
     const res = await vouchModifyApi.batchUpdateDispatchDate({
       dlids: selection.value.map(item => item.dlid),
-      newDate: getTargetDate(),
+      newDate: targetDate.value,
       autoCalculate: !manualDate.value
     })
     resultSuccessCount.value = res.data?.successCount ?? 0
@@ -269,9 +258,9 @@ onMounted(async () => {
     ])
     salespersonList.value = spRes.data ?? []
     currentSalesperson.value = curRes.data ?? { isSalesperson: false }
-    // 受限业务员自动选中自己
-    if (currentSalesperson.value.isSalesperson && currentSalesperson.value.type !== 'supervisor') {
-      query.value.cusPPerson = currentSalesperson.value.salespersonCode || ''
+    // C1 兼容：currentSalesperson 类型为 SalespersonInfo | null，用可选链访问
+    if (currentSalesperson.value?.isSalesperson && currentSalesperson.value?.type !== 'supervisor') {
+      query.value.cusPPerson = currentSalesperson.value?.salespersonCode || ''
     }
   } catch {
     // 加载失败不影响主功能

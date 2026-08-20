@@ -1,9 +1,11 @@
 using EAMS2026.Application.Common.Interfaces;
 using EAMS2026.Application.Common.Interfaces.Erp;
+using EAMS2026.Application.Common.Interfaces.System;
 using EAMS2026.Domain.Common;
 using EAMS2026.Domain.DTOs.Erp;
 using EAMS2026.Domain.DTOs.Erp.Report;
 using EAMS2026.Domain.Entities.Erp;
+using EAMS2026.Domain.Enums;
 using EAMS2026.Domain.Interfaces.Repositories;
 using Microsoft.Extensions.Logging;
 
@@ -13,22 +15,31 @@ public class VouchModifyService : IVouchModifyService
 {
     private readonly IVouchModifyRepository _vouchRepo;
     private readonly IVouchModifyLogRepository _logRepo;
+    private readonly IDataPermissionContext _dataPermissionContext;
+    private readonly ISalespersonInfoProvider _salespersonInfoProvider;
     private readonly ILogger<VouchModifyService> _logger;
 
     public VouchModifyService(
         IVouchModifyRepository vouchRepo,
         IVouchModifyLogRepository logRepo,
+        IDataPermissionContext dataPermissionContext,
+        ISalespersonInfoProvider salespersonInfoProvider,
         ILogger<VouchModifyService> logger)
     {
         _vouchRepo = vouchRepo;
         _logRepo = logRepo;
+        _dataPermissionContext = dataPermissionContext;
+        _salespersonInfoProvider = salespersonInfoProvider;
         _logger = logger;
     }
 
     // ==================== 查询 ====================
 
-    public async Task<PagedResult<OrderDto>> QueryOrdersAsync(VouchQueryParam param)
+    public async Task<PagedResult<OrderDto>> QueryOrdersAsync(VouchQueryParam param, long? userId = null)
     {
+        if (userId.HasValue)
+            await ApplyVouchDataScopeAsync(param, userId.Value);
+
         _logger.LogInformation("[QueryOrders] 开始查询订单, 客户编码={CusCode}, 日期范围={DateFrom}~{DateTo}",
             param.CusCode, param.VouchDateFrom?.ToString("yyyy-MM-dd"), param.VouchDateTo?.ToString("yyyy-MM-dd"));
         var (orders, total) = await _vouchRepo.QueryOrdersAsync(param);
@@ -36,8 +47,11 @@ public class VouchModifyService : IVouchModifyService
         return new PagedResult<OrderDto>(orders, total, param.Page, param.PageSize);
     }
 
-    public async Task<PagedResult<DispatchDto>> QueryDispatchesAsync(VouchQueryParam param)
+    public async Task<PagedResult<DispatchDto>> QueryDispatchesAsync(VouchQueryParam param, long? userId = null)
     {
+        if (userId.HasValue)
+            await ApplyVouchDataScopeAsync(param, userId.Value);
+
         _logger.LogInformation("[QueryDispatches] 开始查询发货单, 客户编码={CusCode}, 日期范围={DateFrom}~{DateTo}",
             param.CusCode, param.VouchDateFrom?.ToString("yyyy-MM-dd"), param.VouchDateTo?.ToString("yyyy-MM-dd"));
         var (dispatches, total) = await _vouchRepo.QueryDispatchesAsync(param);
@@ -60,8 +74,11 @@ public class VouchModifyService : IVouchModifyService
         return new PagedResult<DispatchDto>(dispatchList, total, param.Page, param.PageSize);
     }
 
-    public async Task<PagedResult<UnverifiedDispatchRow>> QueryUnverifiedDispatchesAsync(VouchQueryParam param)
+    public async Task<PagedResult<UnverifiedDispatchRow>> QueryUnverifiedDispatchesAsync(VouchQueryParam param, long? userId = null)
     {
+        if (userId.HasValue)
+            await ApplyVouchDataScopeAsync(param, userId.Value);
+
         _logger.LogInformation("[QueryUnverifiedDispatches] 开始查询未审核发货单, 客户编码={CusCode}, 日期范围={DateFrom}~{DateTo}",
             param.CusCode, param.VouchDateFrom?.ToString("yyyy-MM-dd"), param.VouchDateTo?.ToString("yyyy-MM-dd"));
         var (rows, total) = await _vouchRepo.QueryUnverifiedDispatchesAsync(param);
@@ -85,10 +102,23 @@ public class VouchModifyService : IVouchModifyService
         return result;
     }
 
+    /// <summary>
+    /// 写操作前置校验（Q2C/Q6A 决策）：仅商务部员工（命中 vouch_modify 规则且非 DENY）可执行单据修改。
+    /// 功能权限（erp-vouchmodify 权限码）在 Controller 层拦截菜单与接口，此校验为后端第二道防线。
+    /// </summary>
+    private async Task EnsureVouchModifyAllowedAsync(long userId)
+    {
+        var result = await _dataPermissionContext.ResolveAsync(userId, "vouch_modify");
+        if (result.IsAll)
+            return;
+        throw new UnauthorizedAccessException("仅商务部员工可执行单据修改");
+    }
+
     // ==================== 修改订单客户 ====================
 
     public async Task<VouchModifyResult> UpdateOrderCustomerAsync(UpdateCustomerRequest request, long operatorId, string operatorName)
     {
+        await EnsureVouchModifyAllowedAsync(operatorId);
         _logger.LogInformation("[UpdateOrderCustomer] 操作人={Op}({OpId}), soid={Soid}, 新客户={NewCusCode}/{NewCusName}",
             operatorName, operatorId, request.Soid, request.NewCusCode, request.NewCusName);
 
@@ -107,16 +137,9 @@ public class VouchModifyService : IVouchModifyService
             return VouchModifyResult.Fail($"客户编码 {request.NewCusCode} 不存在");
         }
 
-        // 执行修改
+        // 执行修改（B-R2 修复：同步发货单时订单+发货单在同一 U8 事务内提交/回滚，
+        // 原实现订单与各发货单独立连接独立提交，中途失败会部分成功造成数据不一致）
         _logger.LogInformation("[UpdateOrderCustomer] 执行修改 soid={Soid}", request.Soid);
-        var success = await _vouchRepo.UpdateOrderCustomerAsync(request.Soid.Value, request.NewCusCode, request.NewCusName);
-        if (!success)
-        {
-            _logger.LogWarning("[UpdateOrderCustomer] 修改失败 soid={Soid}", request.Soid);
-            return VouchModifyResult.Fail("修改订单客户失败，请检查单据状态");
-        }
-
-        // 同步修改关联发货单
         if (request.SyncDispatches)
         {
             _logger.LogInformation("[UpdateOrderCustomer] 开始同步修改关联发货单客户: soid={Soid}", request.Soid);
@@ -125,48 +148,44 @@ public class VouchModifyService : IVouchModifyService
             _logger.LogInformation("[UpdateOrderCustomer] 订单 {Soid} 关联了 {Count} 个发货单: {Dlids}",
                 request.Soid, dispatchList.Count, string.Join(",", dispatchList));
 
-            int successCount = 0, skipCount = 0, failCount = 0;
-            foreach (var dlid in dispatchList)
+            // B-R2：单事务执行（任一发货单失败整体回滚），替代原逐条 SafeErpQueryAsync 独立提交
+            var (orderSuccess, skippedIds, failedIds) = await _vouchRepo
+                .UpdateOrderCustomerWithDispatchesAsync(request.Soid.Value, request.NewCusCode, request.NewCusName, dispatchList);
+
+            if (!orderSuccess)
             {
-                _logger.LogInformation("[UpdateOrderCustomer] 检查发货单 {Dlid} 是否未审核", dlid);
-                var isUnverified = await _vouchRepo.IsDispatchUnverifiedAsync(dlid);
-                if (!isUnverified)
-                {
-                    _logger.LogWarning("[UpdateOrderCustomer] 发货单 {Dlid} 已审核，跳过更新", dlid);
-                    skipCount++;
-                    continue;
-                }
-
-                _logger.LogInformation("[UpdateOrderCustomer] 更新发货单 {Dlid} 客户: {NewCusCode}/{NewCusName}",
-                    dlid, request.NewCusCode, request.NewCusName);
-                var dispatchSuccess = await _vouchRepo.UpdateDispatchCustomerAsync(dlid, request.NewCusCode, request.NewCusName);
-                if (dispatchSuccess)
-                {
-                    successCount++;
-                    _logger.LogInformation("[UpdateOrderCustomer] 发货单 {Dlid} 客户更新成功", dlid);
-
-                    await _logRepo.AddAsync(new VouchModifyLog
-                    {
-                        VouchType = "dispatch",
-                        VouchId = dlid,
-                        VouchCode = dlid.ToString(),
-                        FieldName = "cCusCode",
-                        OldValue = request.OldCusCode,
-                        NewValue = request.NewCusCode,
-                        OperatorId = operatorId,
-                        OperatorName = operatorName,
-                        Status = "SUCCESS"
-                    });
-                }
-                else
-                {
-                    failCount++;
-                    _logger.LogWarning("[UpdateOrderCustomer] 发货单 {Dlid} 客户更新失败", dlid);
-                }
+                _logger.LogWarning("[UpdateOrderCustomer] 事务执行失败（订单或发货单）已整体回滚 soid={Soid}", request.Soid);
+                return VouchModifyResult.Fail("修改订单或同步发货单失败，已回滚，请检查单据状态");
             }
 
+            // 事务成功后按结果记录各发货单操作日志（跳过=已审核未改，失败=回滚前已剔除，成功=其余）
+            var successSet = dispatchList.Except(skippedIds).Except(failedIds).ToList();
+            foreach (var dlid in successSet)
+            {
+                await _logRepo.AddAsync(new VouchModifyLog
+                {
+                    VouchType = "dispatch",
+                    VouchId = dlid,
+                    VouchCode = await ResolveVouchCodeAsync("dispatch", dlid),
+                    FieldName = "cCusCode",
+                    OldValue = request.OldCusCode,
+                    NewValue = request.NewCusCode,
+                    OperatorId = operatorId,
+                    OperatorName = operatorName,
+                    Status = "SUCCESS"
+                });
+            }
             _logger.LogInformation("[UpdateOrderCustomer] 同步发货单完成: 成功 {SuccessCount}, 跳过 {SkipCount}, 失败 {FailCount} (共 {Total})",
-                successCount, skipCount, failCount, dispatchList.Count);
+                successSet.Count, skippedIds.Count, failedIds.Count, dispatchList.Count);
+        }
+        else
+        {
+            var success = await _vouchRepo.UpdateOrderCustomerAsync(request.Soid.Value, request.NewCusCode, request.NewCusName);
+            if (!success)
+            {
+                _logger.LogWarning("[UpdateOrderCustomer] 修改失败 soid={Soid}", request.Soid);
+                return VouchModifyResult.Fail("修改订单客户失败，请检查单据状态");
+            }
         }
 
         // 记录日志
@@ -174,7 +193,7 @@ public class VouchModifyService : IVouchModifyService
         {
             VouchType = "order",
             VouchId = request.Soid.Value,
-            VouchCode = request.Soid.Value.ToString(),
+            VouchCode = await ResolveVouchCodeAsync("order", request.Soid.Value),
             FieldName = "cCusCode",
             OldValue = request.OldCusCode,
             NewValue = request.NewCusCode,
@@ -191,6 +210,7 @@ public class VouchModifyService : IVouchModifyService
 
     public async Task<VouchModifyResult> UpdateDispatchCustomerAsync(UpdateCustomerRequest request, long operatorId, string operatorName)
     {
+        await EnsureVouchModifyAllowedAsync(operatorId);
         _logger.LogInformation("[UpdateDispatchCustomer] 操作人={Op}({OpId}), dlid={Dlid}, 新客户={NewCusCode}/{NewCusName}",
             operatorName, operatorId, request.Dlid, request.NewCusCode, request.NewCusName);
 
@@ -229,7 +249,7 @@ public class VouchModifyService : IVouchModifyService
         {
             VouchType = "dispatch",
             VouchId = request.Dlid.Value,
-            VouchCode = request.Dlid.Value.ToString(),
+            VouchCode = await ResolveVouchCodeAsync("dispatch", request.Dlid.Value),
             FieldName = "cCusCode",
             OldValue = request.OldCusCode,
             NewValue = request.NewCusCode,
@@ -246,6 +266,7 @@ public class VouchModifyService : IVouchModifyService
 
     public async Task<VouchModifyResult> UpdateDispatchDateAsync(UpdateDateRequest request, long operatorId, string operatorName)
     {
+        await EnsureVouchModifyAllowedAsync(operatorId);
         _logger.LogInformation("[UpdateDispatchDate] 操作人={Op}({OpId}), dlid={Dlid}, 新日期={NewDate}",
             operatorName, operatorId, request.Dlid, request.NewDate.ToString("yyyy-MM-dd"));
 
@@ -264,7 +285,7 @@ public class VouchModifyService : IVouchModifyService
         {
             VouchType = "dispatch",
             VouchId = request.Dlid.Value,
-            VouchCode = request.DlCode ?? request.Dlid.Value.ToString(),
+            VouchCode = request.DlCode ?? await ResolveVouchCodeAsync("dispatch", request.Dlid.Value),
             FieldName = "dDate",
             OldValue = null,
             NewValue = request.NewDate.ToString("yyyy-MM-dd"),
@@ -282,6 +303,7 @@ public class VouchModifyService : IVouchModifyService
 
     public async Task<VouchModifyBatchResult> BatchUpdateDispatchDateAsync(BatchUpdateDateRequest request, long operatorId, string operatorName)
     {
+        await EnsureVouchModifyAllowedAsync(operatorId);
         _logger.LogInformation("[BatchUpdateDispatchDate] 操作人={Op}({OpId}), 共 {Count} 条, 自动计算={AutoCalc}, 目标日期={NewDate}",
             operatorName, operatorId, request.Dlids.Count, request.AutoCalculate, request.NewDate.ToString("yyyy-MM-dd"));
 
@@ -313,7 +335,7 @@ public class VouchModifyService : IVouchModifyService
                     {
                         VouchType = "dispatch",
                         VouchId = dlid,
-                        VouchCode = dlid.ToString(),
+                        VouchCode = await ResolveVouchCodeAsync("dispatch", dlid),
                         FieldName = "dDate",
                         OldValue = null,
                         NewValue = request.NewDate.ToString("yyyy-MM-dd"),
@@ -345,6 +367,7 @@ public class VouchModifyService : IVouchModifyService
 
     public async Task<VouchModifyBatchResult> BatchUpdateDispatchCustomerAsync(BatchUpdateCustomerRequest request, long operatorId, string operatorName)
     {
+        await EnsureVouchModifyAllowedAsync(operatorId);
         _logger.LogInformation("[BatchUpdateDispatchCustomer] 操作人={Op}({OpId}), 共 {Count} 条, 新客户={NewCusCode}/{NewCusName}",
             operatorName, operatorId, request.Dlids.Count, request.NewCusCode, request.NewCusName);
 
@@ -380,7 +403,7 @@ public class VouchModifyService : IVouchModifyService
                     {
                         VouchType = "dispatch",
                         VouchId = dlid,
-                        VouchCode = dlid.ToString(),
+                        VouchCode = await ResolveVouchCodeAsync("dispatch", dlid),
                         FieldName = "cCusCode",
                         OldValue = request.OldCusCode,
                         NewValue = request.NewCusCode,
@@ -420,11 +443,83 @@ public class VouchModifyService : IVouchModifyService
 
     // ==================== 日志查询 ====================
 
-    public Task<PagedResult<VouchModifyLog>> QueryLogsAsync(string? vouchType, long? operatorId,
-        DateTime? from, DateTime? to, int page, int pageSize)
-        => _logRepo.QueryAsync(vouchType, operatorId, from, to, page, pageSize);
+    public async Task<PagedResult<VouchModifyLog>> QueryLogsAsync(string? vouchType, long? operatorId,
+        DateTime? from, DateTime? to, string? vouchCode, string? fieldName, string? newValue, string? oldValue,
+        int page, int pageSize, long? userId = null)
+    {
+        // 数据权限（Q3A 决策：日志走独立模块 vouch_log）：
+        //   SELF → 仅本人操作日志；ALL（商务部主管）→ 全部；DENY（无规则，其它部门）→ 空结果
+        if (userId.HasValue)
+        {
+            var dp = await _dataPermissionContext.ResolveAsync(userId.Value, "vouch_log");
+            if (dp.IsDenied)
+            {
+                // 其它部门员工：不允许查看任何修改日志
+                return new PagedResult<VouchModifyLog>(new List<VouchModifyLog>(), 0, page, pageSize);
+            }
+            // 非 ALL 一律视为受限（SELF 规则经 Context 解析为 CUSTOM+本人 EmployeeIds、默认 SELF 等），
+            // 强制仅查询本人操作日志，防止看到其它操作员日志
+            if (!dp.IsAll)
+                operatorId = userId.Value;
+        }
+        return await _logRepo.QueryAsync(vouchType, operatorId, from, to, vouchCode, fieldName, newValue, oldValue, page, pageSize);
+    }
+
+    /// <summary>
+    /// 单据修改数据权限（管理员可配置，走 DataPermissionContext，模块标识 vouch_modify）：
+    /// ALL（商务部）→ 全部单据；DENY（无规则，其它部门）→ 空结果；DEPARTMENT/CUSTOM → 销售员编码集合过滤。
+    /// </summary>
+    private async Task ApplyVouchDataScopeAsync(VouchQueryParam param, long userId)
+    {
+        var result = await _dataPermissionContext.ResolveAsync(userId, "vouch_modify");
+        if (result.IsAll)
+            return;
+
+        // 无规则 → DENY（其它部门员工不能查看/操作单据）
+        if (result.IsDenied)
+        {
+            param.SalespersonCodes = new[] { "__NO_SALESPERSON__" };
+            return;
+        }
+
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+
+        if (result.DepartmentIds is { Count: > 0 })
+        {
+            var deptCodes = await _salespersonInfoProvider.GetSalespersonCodesByDepartmentIdsAsync(result.DepartmentIds);
+            foreach (var c in deptCodes)
+                if (!string.IsNullOrWhiteSpace(c)) codes.Add(c);
+        }
+
+        if (result.EmployeeIds is { Count: > 0 })
+        {
+            var empCodes = await _salespersonInfoProvider.GetSalespersonCodesByEmployeeIdsAsync(result.EmployeeIds);
+            foreach (var c in empCodes.Values)
+                if (!string.IsNullOrWhiteSpace(c)) codes.Add(c);
+        }
+
+        if (result.SalespersonCodes is { Count: > 0 })
+        {
+            foreach (var c in result.SalespersonCodes)
+                if (!string.IsNullOrWhiteSpace(c)) codes.Add(c);
+        }
+
+        // 无可视销售员 → 哨兵编码保证空结果（U8 中不存在该编码）
+        param.SalespersonCodes = codes.Count > 0 ? codes.ToArray() : new[] { "__NO_SALESPERSON__" };
+    }
 
     // ==================== 私有方法 ====================
+
+    /// <summary>
+    /// 解析单据编码：订单取 cSOCode、发货单取 cDLCode，查询失败时回退为 ID 字符串
+    /// </summary>
+    private async Task<string> ResolveVouchCodeAsync(string vouchType, int vouchId)
+    {
+        string? code = vouchType == "order"
+            ? await _vouchRepo.GetOrderCodeAsync(vouchId)
+            : await _vouchRepo.GetDispatchCodeAsync(vouchId);
+        return string.IsNullOrWhiteSpace(code) ? vouchId.ToString() : code;
+    }
 
     /// <summary>
     /// 计算下月第一个周日

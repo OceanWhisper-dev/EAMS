@@ -8,215 +8,19 @@
       <el-menu
         :default-active="route.path"
         :collapse="isCollapsed"
-        :router="true"
         background-color="#304156"
         text-color="#bfcbd9"
         active-text-color="#409eff"
+        @select="handleMenuSelect"
       >
         <el-menu-item index="/dashboard">
           <el-icon><Odometer /></el-icon>
           <span>仪表盘</span>
         </el-menu-item>
-        <el-sub-menu v-if="hasAnyPermission(['department','employee','user','role','permission','dict','data-permission'])" index="/system">
-          <template #title>
-            <el-icon><Setting /></el-icon>
-            <span>系统管理</span>
-          </template>
-          <el-menu-item v-if="hasPermission('department')" index="/system/department">
-            <el-icon><OfficeBuilding /></el-icon>
-            <span>部门管理</span>
-          </el-menu-item>
-          <el-menu-item v-if="hasPermission('employee')" index="/system/employee">
-            <el-icon><User /></el-icon>
-            <span>员工管理</span>
-          </el-menu-item>
-          <el-menu-item v-if="hasPermission('user')" index="/system/user">
-            <el-icon><Avatar /></el-icon>
-            <span>用户管理</span>
-          </el-menu-item>
-          <el-menu-item v-if="hasPermission('role')" index="/system/role">
-            <el-icon><Key /></el-icon>
-            <span>角色管理</span>
-          </el-menu-item>
-          <el-menu-item v-if="hasPermission('permission')" index="/system/permission">
-            <el-icon><Lock /></el-icon>
-            <span>权限管理</span>
-          </el-menu-item>
-          <el-menu-item v-if="hasPermission('data-permission')" index="/system/data-permission">
-            <el-icon><Setting /></el-icon>
-            <span>数据权限配置</span>
-          </el-menu-item>
-          <el-menu-item v-if="hasPermission('dict')" index="/system/dict">
-            <el-icon><Notebook /></el-icon>
-            <span>字典管理</span>
-          </el-menu-item>
-          <el-menu-item v-if="hasPermission('operation-log')" index="/system/operation-log">
-            <el-icon><Document /></el-icon>
-            <span>操作日志</span>
-          </el-menu-item>
-          <el-menu-item v-if="authStore.isAdmin" index="/system/dashboard-config">
-            <el-icon><Monitor /></el-icon>
-            <span>仪表盘配置</span>
-          </el-menu-item>
-        </el-sub-menu>
-        <el-sub-menu v-if="hasAnyPermission(['test:menu','test:permission1','test:permission2','test:func11','test:func12','test:func21','test:func22','test:func23'])" index="/test">
-          <template #title>
-            <el-icon><Tools /></el-icon>
-            <span>测试菜单</span>
-          </template>
-          <el-menu-item v-if="hasAnyPermission(['test:permission1','test:func11','test:func12'])" index="/test/permission1">
-            <el-icon><Tools /></el-icon>
-            <span>权限1子菜单</span>
-          </el-menu-item>
-          <el-menu-item v-if="hasAnyPermission(['test:permission2','test:func21','test:func22','test:func23'])" index="/test/permission2">
-            <el-icon><Tools /></el-icon>
-            <span>权限2子菜单</span>
-          </el-menu-item>
-        </el-sub-menu>
-        <el-sub-menu v-if="hasAnyPermission(['attendance','attendance:report','attendance:day-type','attendance:scheme-class','attendance:plan-time','attendance:holiday','attendance:fee-calculator','attendance:import-data','attendance:employee-ref-class'])" index="/attendance">
-          <template #title>
-            <el-icon><Calendar /></el-icon>
-            <span>考勤管理</span>
-          </template>
-          <el-menu-item v-if="hasPermission('attendance:report')" index="/attendance/report">
-            <el-icon><Calendar /></el-icon>
-            <span>考勤报表</span>
-          </el-menu-item>
-          <el-sub-menu v-if="hasAnyPermission(['attendance:day-type','attendance:scheme-class','attendance:plan-time','attendance:holiday','attendance:fee-calculator','attendance:import-data','attendance:employee-ref-class'])" index="/attendance/settings">
-            <template #title>
-              <el-icon><Tools /></el-icon>
-              <span>考勤设置</span>
-            </template>
-            <el-menu-item v-if="hasPermission('attendance:day-type')" index="/attendance/day-type">
-              <el-icon><CollectionTag /></el-icon>
-              <span>考勤类型</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('attendance:scheme-class')" index="/attendance/scheme-class">
-              <el-icon><Tickets /></el-icon>
-              <span>排班类别</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('attendance:plan-time')" index="/attendance/plan-time">
-              <el-icon><Clock /></el-icon>
-              <span>计划标准时间</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('attendance:holiday')" index="/attendance/holiday">
-              <el-icon><Sunny /></el-icon>
-              <span>节假日管理</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('attendance:fee-calculator')" index="/attendance/fee-calculator">
-              <el-icon><Coin /></el-icon>
-              <span>费用计算规则</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('attendance:import-data')" index="/attendance/import">
-              <el-icon><User /></el-icon>
-              <span>数据导入</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('attendance:employee-ref-class')" index="/attendance/employee-class-ref">
-              <el-icon><Link /></el-icon>
-              <span>员工关联班次</span>
-            </el-menu-item>
-          </el-sub-menu>
-        </el-sub-menu>
-        <el-sub-menu v-if="hasAnyPermission(['erp-report','erp-vouchmodify:date','erp-vouchmodify:order','erp-vouchmodify:dispatch','erp-vouchmodify:log','erp-settings:datasource','erp-settings:salesperson'])" index="/erp">
-          <template #title>
-            <el-icon><Setting /></el-icon>
-            <span>ERP辅助</span>
-          </template>
-          <!-- 报表管理 -->
-          <el-sub-menu v-if="hasAnyPermission(['erp-report','erp-report:designer'])" index="/erp/reports">
-            <template #title>
-              <el-icon><DataAnalysis /></el-icon>
-              <span>报表管理</span>
-            </template>
-            <el-menu-item index="/erp/reports">
-              <el-icon><List /></el-icon>
-              <span>报表列表</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('erp-report:designer')" index="/erp/reports/designer">
-              <el-icon><Edit /></el-icon>
-              <span>报表设计</span>
-            </el-menu-item>
-          </el-sub-menu>
-          <!-- 单据修改 -->
-          <el-sub-menu v-if="hasAnyPermission(['erp-vouchmodify:date','erp-vouchmodify:order','erp-vouchmodify:dispatch','erp-vouchmodify:log'])" index="/erp/vouch-modify">
-            <template #title>
-              <el-icon><Document /></el-icon>
-              <span>单据修改</span>
-            </template>
-            <el-menu-item v-if="hasPermission('erp-vouchmodify:date')" index="/erp/vouch-date">
-              <el-icon><Calendar /></el-icon>
-              <span>发货日期修改</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('erp-vouchmodify:order')" index="/erp/vouch-order">
-              <el-icon><Tickets /></el-icon>
-              <span>订单客户修改</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('erp-vouchmodify:dispatch')" index="/erp/vouch-dispatch">
-              <el-icon><Tickets /></el-icon>
-              <span>发货单客户修改</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('erp-vouchmodify:log')" index="/erp/vouch-log">
-              <el-icon><Document /></el-icon>
-              <span>修改日志</span>
-            </el-menu-item>
-          </el-sub-menu>
-          <!-- 设置 -->
-          <el-sub-menu v-if="hasAnyPermission(['erp-settings:datasource','erp-settings:salesperson'])" index="/erp/settings">
-            <template #title>
-              <el-icon><Tools /></el-icon>
-              <span>设置</span>
-            </template>
-            <el-menu-item v-if="hasPermission('erp-settings:datasource')" index="/erp/settings/datasources">
-              <el-icon><Coin /></el-icon>
-              <span>数据源配置</span>
-            </el-menu-item>
-            <el-menu-item v-if="hasPermission('erp-settings:salesperson')" index="/erp/settings/salespersons">
-              <el-icon><Avatar /></el-icon>
-              <span>业务员对照</span>
-            </el-menu-item>
-          </el-sub-menu>
-        </el-sub-menu>
-        <!-- OA（独立顶级菜单） -->
-        <el-sub-menu index="/oa">
-          <template #title>
-            <el-icon><Edit /></el-icon>
-            <span>OA</span>
-          </template>
-          <el-sub-menu v-if="hasAnyPermission(['oa-signform:view','oa-signform:create','oa-signform:approve','oa-signform:delete','oa-signform:template'])" index="/oa/sign-forms">
-            <template #title>
-              <el-icon><Document /></el-icon>
-              <span>签呈</span>
-            </template>
-            <el-menu-item v-if="hasPermission('oa-signform:view')" index="/oa/sign-forms">
-              <el-icon><List /></el-icon>
-              <span>签呈列表</span>
-            </el-menu-item>
-            <el-sub-menu v-if="hasPermission('oa-signform:template')" index="/oa/sign-templates">
-              <template #title>
-                <el-icon><Setting /></el-icon>
-                <span>模板</span>
-              </template>
-              <el-menu-item index="/oa/sign-templates">
-                <el-icon><Setting /></el-icon>
-                <span>显示模板</span>
-              </el-menu-item>
-              <el-menu-item index="/oa/print-templates">
-                <el-icon><Printer /></el-icon>
-                <span>打印模板</span>
-              </el-menu-item>
-            </el-sub-menu>
-            <el-menu-item index="/oa/sign-contacts">
-              <el-icon><Avatar /></el-icon>
-              <span>联系人管理</span>
-            </el-menu-item>
-            <el-menu-item index="/oa/sign-settings">
-              <el-icon><Setting /></el-icon>
-              <span>默认值设置</span>
-            </el-menu-item>
-          </el-sub-menu>
-        </el-sub-menu>
+        <!-- 动态菜单：由 /api/permission/my-menu 返回，super_admin 显示全部，其他用户按权限过滤 -->
+        <SidebarMenu :items="authStore.menus" />
       </el-menu>
-      <div class="sidebar-version">v0.5.2026.0730</div>
+      <div class="sidebar-version">v0.6.2026.0820</div>
     </el-aside>
     <el-container>
       <el-header class="header">
@@ -281,14 +85,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useTabsStore } from '@/stores/tabs'
 import TabBar from '@/components/TabBar.vue'
+import SidebarMenu from '@/components/SidebarMenu.vue'
 import { messageApi } from '@/api/system'
-import {
-  Fold, Expand, ArrowDown, Setting, Odometer,
-  OfficeBuilding, User, Avatar, Key, Lock, Notebook,
-  Message, Promotion, Edit, Tools, Document, Monitor,
-  Calendar, CollectionTag, Tickets, Clock, Sunny, Coin, Link,
-  DataAnalysis, List, Memo, Printer
-} from '@element-plus/icons-vue'
+import { Fold, Expand, ArrowDown, Odometer, Message, Promotion, Edit, Avatar } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -297,30 +96,30 @@ const tabsStore = useTabsStore()
 const isCollapsed = ref(false)
 const unreadCount = ref(0)
 
+// R6 修复：keep-alive include 按「组件名」匹配（而非路由名）。
+// SignFormCreate 与 SignFormEdit 共用 SignFormEdit.vue 组件，需将 create 路由名
+// 映射为组件名，否则新建页永远匹配不到缓存名（每次离开状态丢失），与编辑页行为不一致。
 const keepAliveNames = computed(() =>
-  tabsStore.tabs.map(t => t.name)
+  tabsStore.tabs.map(t => (t.name === 'SignFormCreate' ? 'SignFormEdit' : t.name))
 )
 
 watch(() => route.path, () => {
   tabsStore.addTab(route)
 }, { immediate: true })
 let pollTimer: ReturnType<typeof setInterval> | null = null
-
-function hasPermission(code: string): boolean {
-  return authStore.isAdmin || authStore.hasPermission(code)
-}
-
-function hasAnyPermission(codes: string[]): boolean {
-  return authStore.isAdmin || codes.some(c => authStore.hasPermission(c))
-}
+let pollFailCount = 0
+const POLL_MAX_CONSECUTIVE_FAILURES = 5
 
 async function fetchUnreadCount() {
   try {
     const res: any = await messageApi.getUnreadCount()
     unreadCount.value = res.data || 0
+    pollFailCount = 0 // 成功即清零失败计数
   } catch {
-    // 后端不可用时停止轮询，避免控制台频繁报错
-    if (pollTimer) {
+    // C2 修复：失败仅跳过本次并计数，连续多次失败才停止轮询；
+    // 原来一次失败即 clearInterval 永久停轮询（后端瞬时故障后图标再也不更新）
+    pollFailCount++
+    if (pollFailCount >= POLL_MAX_CONSECUTIVE_FAILURES && pollTimer) {
       clearInterval(pollTimer)
       pollTimer = null
     }
@@ -333,6 +132,23 @@ function handleMsgCommand(command: string) {
   else if (command === 'compose') router.push('/message/compose')
 }
 
+/**
+ * 菜单点击导航（替代 el-menu :router="true" 的自动跳转）：
+ * - 命中前端路由 → router.push，与原行为一致
+ * - 未命中（静态站/外链，如 /gpo 政采订单）→ 新标签页打开，不离开当前应用
+ * 注意：必须用 router.resolve 判断，不能用 getRoutes().some(path === index) 精确比较——
+ * 带动态参数的路由（如 /erp/reports/designer/:id?、/erp/reports/view/:id）的 path 含占位符，
+ * 与菜单存储的静态 path（/erp/reports/designer）不相等，会被误判为外链而新开标签页。
+ */
+function handleMenuSelect(index: string) {
+  const isSpaRoute = router.resolve(index).matched.length > 0
+  if (!isSpaRoute) {
+    window.open(index, '_blank')
+    return
+  }
+  router.push(index)
+}
+
 function handleCommand(command: string) {
   if (command === 'profile') {
     router.push('/profile')
@@ -343,6 +159,10 @@ function handleCommand(command: string) {
 }
 
 onMounted(() => {
+  // 页面刷新后重新拉取动态菜单（登录流程已拉取，此处兜底）
+  if (authStore.token && authStore.menus.length === 0) {
+    authStore.loadMenus()
+  }
   fetchUnreadCount()
   pollTimer = setInterval(fetchUnreadCount, 30000)
 })

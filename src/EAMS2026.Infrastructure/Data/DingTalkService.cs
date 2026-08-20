@@ -15,6 +15,8 @@ public class DingTalkService : IDingTalkService
     private readonly ILogger<DingTalkService> _logger;
     private string? _cachedToken;
     private DateTime _tokenExpireTime = DateTime.MinValue;
+    // 并发保护：多个请求同时首次获取 token 时只刷新一次
+    private readonly SemaphoreSlim _tokenLock = new(1, 1);
 
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
@@ -36,21 +38,42 @@ public class DingTalkService : IDingTalkService
         if (!string.IsNullOrEmpty(_cachedToken) && DateTime.Now < _tokenExpireTime)
             return _cachedToken;
 
-        var url = $"/gettoken?appkey={_options.AppKey}&appsecret={_options.AppSecret}";
-        var response = await _httpClient.GetAsync(url);
-        response.EnsureSuccessStatusCode();
+        // S4 安全加固：AppKey/AppSecret 不得为占位符（源码不允许明文密钥，须经环境变量 DingTalk__AppKey/AppSecret 注入）
+        if (_options.AppKey.StartsWith("__SET_ENV_", StringComparison.Ordinal)
+            || _options.AppSecret.StartsWith("__SET_ENV_", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("钉钉 AppKey/AppSecret 仍为占位符，请通过环境变量 DingTalk__AppKey / DingTalk__AppSecret 设置真实密钥");
+        }
 
-        var json = await response.Content.ReadAsStringAsync();
-        var result = JsonSerializer.Deserialize<TokenApiResponse>(json, _jsonOptions);
+        // 并发保护：多个请求同时首次获取 token 时，只允许一个请求刷新，其余等待后复用
+        await _tokenLock.WaitAsync();
+        try
+        {
+            // double-check：等锁期间可能已有其他请求刷新完成
+            if (!string.IsNullOrEmpty(_cachedToken) && DateTime.Now < _tokenExpireTime)
+                return _cachedToken;
 
-        if (result?.Errcode != 0 || string.IsNullOrEmpty(result?.AccessToken))
-            throw new InvalidOperationException($"获取钉钉Token失败: {result?.Errmsg ?? json}");
+            // 注意：钉钉官方 gettoken 接口仅支持 GET + appkey/appsecret 查询串，此为官方协议要求
+            var url = $"/gettoken?appkey={_options.AppKey}&appsecret={_options.AppSecret}";
+            var response = await _httpClient.GetAsync(url);
+            response.EnsureSuccessStatusCode();
 
-        _cachedToken = result.AccessToken;
-        _tokenExpireTime = DateTime.Now.AddSeconds(_options.TokenExpireBufferSeconds);
-        _logger.LogInformation("钉钉Token已刷新");
+            var json = await response.Content.ReadAsStringAsync();
+            var result = JsonSerializer.Deserialize<TokenApiResponse>(json, _jsonOptions);
 
-        return _cachedToken;
+            if (result?.Errcode != 0 || string.IsNullOrEmpty(result?.AccessToken))
+                throw new InvalidOperationException($"获取钉钉Token失败: {result?.Errmsg ?? json}");
+
+            _cachedToken = result.AccessToken;
+            _tokenExpireTime = DateTime.Now.AddSeconds(_options.TokenExpireBufferSeconds);
+            _logger.LogInformation("钉钉Token已刷新");
+
+            return _cachedToken;
+        }
+        finally
+        {
+            _tokenLock.Release();
+        }
     }
 
     public async Task<List<DingTalkDepartmentDto>> GetDepartmentsAsync()
@@ -110,6 +133,8 @@ public class DingTalkService : IDingTalkService
     {
         var records = new List<DingTalkAttendanceRecordDto>();
         var token = await GetTokenAsync();
+        // 失败批次计数：非限流错误或重试耗尽时累计，最后仍未拉到数据则显式抛错，避免静默丢数据
+        var failedSections = new List<string>();
 
         int sectionCount = (int)Math.Ceiling(userIdList.Count / (double)_options.AttendancePageSize);
 
@@ -118,7 +143,9 @@ public class DingTalkService : IDingTalkService
             var chunk = userIdList.Skip(i * _options.AttendancePageSize).Take(_options.AttendancePageSize).ToList();
 
             var currentStart = startDate;
-            while (currentStart < endDate)
+            // 注意：必须用 <= 而非 < —— 单天导入时 beginDate==endDate（同为 00:00:00），
+            // 用 < 会导致循环一次都不执行，钉钉打卡记录拉取不到，导入结果 bAtt/eAtt 全为 00:00:00
+            while (currentStart <= endDate)
             {
                 var batchEnd = currentStart.AddDays(_options.AttendanceBatchDays);
                 if (batchEnd > endDate) batchEnd = endDate;
@@ -169,6 +196,7 @@ public class DingTalkService : IDingTalkService
                         {
                             _logger.LogWarning("钉钉考勤记录API调用异常(offset={Offset}): {Msg}",
                                 offset, result?.Errmsg ?? responseJson);
+                            failedSections.Add($"员工批次{i+1} 日期区间 {currentStart:yyyy-MM-dd}~{batchEnd:yyyy-MM-dd}（{result?.Errmsg ?? responseJson}）");
                             break;
                         }
 
@@ -202,12 +230,23 @@ public class DingTalkService : IDingTalkService
                     }
                     else if (retryCount > maxRetries || result?.Errcode != 0)
                     {
+                        failedSections.Add($"员工批次{i+1} 日期区间 {currentStart:yyyy-MM-dd}~{batchEnd:yyyy-MM-dd}（errcode={result?.Errcode}, {result?.Errmsg}）");
                         break;
                     }
                 }
 
                 currentStart = batchEnd.AddDays(1);
             }
+        }
+
+        // 显式反馈：非限流失败批次存在时抛异常（上层 catch 记录日志并提示，而非静默返回空数据）
+        if (failedSections.Count > 0)
+        {
+            var detail = string.Join("；", failedSections.Take(5));
+            _logger.LogError("[DingTalk] 考勤记录拉取存在失败批次 {Count} 个，部分数据缺失: {Detail}",
+                failedSections.Count, detail);
+            throw new InvalidOperationException(
+                $"钉钉考勤记录同步存在 {failedSections.Count} 个失败批次，数据可能不完整，请检查后重试。失败详情: {detail}");
         }
 
         return records;

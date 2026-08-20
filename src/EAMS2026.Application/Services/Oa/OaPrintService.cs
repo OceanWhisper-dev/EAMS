@@ -1,11 +1,13 @@
 using global::System.Text.Json;
 using System.Text;
 using System.Text.RegularExpressions;
+using EAMS2026.Application.Common;
 using EAMS2026.Application.Common.Interfaces.Oa;
 using EAMS2026.Domain.DTOs.Oa;
 using EAMS2026.Domain.Entities.Oa;
 using EAMS2026.Domain.Interfaces.Repositories.Oa;
 using EAMS2026.Domain.Interfaces.Repositories.System;
+using Microsoft.Extensions.Logging;
 
 namespace EAMS2026.Application.Services.Oa;
 
@@ -15,13 +17,15 @@ public class OaPrintService : IOaPrintService
     private readonly IOaPrintLogRepository _logRepo;
     private readonly ISignFormRepository _formRepo;
     private readonly ISysConfigRepository _configRepo;
+    private readonly ILogger<OaPrintService> _logger;
 
-    public OaPrintService(IOaPrintTemplateRepository tplRepo, IOaPrintLogRepository logRepo, ISignFormRepository formRepo, ISysConfigRepository configRepo)
+    public OaPrintService(IOaPrintTemplateRepository tplRepo, IOaPrintLogRepository logRepo, ISignFormRepository formRepo, ISysConfigRepository configRepo, ILogger<OaPrintService> logger)
     {
         _tplRepo = tplRepo;
         _logRepo = logRepo;
         _formRepo = formRepo;
         _configRepo = configRepo;
+        _logger = logger;
     }
 
     public async Task<List<OaPrintTemplateDto>> GetTemplatesAsync(string formTypeCode)
@@ -119,7 +123,7 @@ public class OaPrintService : IOaPrintService
         return result;
     }
 
-    private static string RenderHtml(string template, Domain.Entities.Oa.SignForm form, string defaultAddress = "", string defaultFax = "", string defaultTel = "")
+    private string RenderHtml(string template, Domain.Entities.Oa.SignForm form, string defaultAddress = "", string defaultFax = "", string defaultTel = "")
     {
         var html = template;
 
@@ -156,9 +160,14 @@ public class OaPrintService : IOaPrintService
             if (contentData.TryGetProperty("reasonType", out var rt))
                 html = html.Replace("{{reasonType}}", rt.ValueKind == JsonValueKind.String ? rt.GetString() ?? "" : rt.ToString());
             if (contentData.TryGetProperty("reasonDesc", out var rd))
-                html = html.Replace("{{reasonDesc}}", rd.ValueKind == JsonValueKind.String ? rd.GetString() ?? "" : rd.ToString());
+                html = html.Replace("{{reasonDesc}}",
+                    // 存储型 XSS 防护：打印渲染富文本前按白名单净化
+                    rd.ValueKind == JsonValueKind.String ? HtmlSanitizer.Sanitize(rd.GetString()) : "");
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[RenderHtml] 解析签呈 contentData 失败，占位符使用默认值");
+        }
 
         // ========== 3. 实体字段覆盖（仅在非空时覆盖 ContentData 中的值） ==========
         if (!string.IsNullOrEmpty(form.Receiver)) html = html.Replace("{{receiver}}", form.Receiver);
@@ -181,7 +190,10 @@ public class OaPrintService : IOaPrintService
                 html = html.Replace("{{brandDiff}}", bc.TryGetProperty("difference", out var bd) ? bd.GetString() ?? "" : "");
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[RenderHtml] 解析品牌延续 JSON 失败");
+        }
 
         // ========== 5. 价格延续 ==========
         try
@@ -195,7 +207,10 @@ public class OaPrintService : IOaPrintService
                 html = html.Replace("{{priceDiff}}", pc.TryGetProperty("difference", out var pd) ? pd.GetString() ?? "" : "");
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[RenderHtml] 解析价格延续 JSON 失败");
+        }
 
         // ========== 6. 系统配置回退（ContentData 中没有的字段用系统默认值） ==========
         if (!string.IsNullOrEmpty(defaultAddress)) html = html.Replace("{{addText}}", defaultAddress);

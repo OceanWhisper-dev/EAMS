@@ -5,7 +5,7 @@
       <div>
         <el-button @click="handleBack">返回</el-button>
         <el-button type="primary" @click="handleSave" :loading="saving">保存</el-button>
-        <el-button v-if="isEdit" @click="handleTest">测试查询</el-button>
+        <el-button v-if="isEdit && authStore.isAdmin" @click="handleTest">测试查询</el-button>
       </div>
     </div>
     <el-card>
@@ -147,9 +147,18 @@
                 <el-checkbox v-model="row.isFilterable" />
               </template>
             </el-table-column>
-            <el-table-column label="汇总" width="70" align="center">
+            <el-table-column label="汇总方式" width="140">
               <template #default="{ row }">
-                <el-checkbox v-model="row.isSummary" />
+                <!-- M-TOTAL 设置化：下拉选择汇总方式（与后端 ComputeSummaryValue 类型对应），
+                     空=none 不汇总；保存时直接写入 summaryType，不再由 isSummary 布尔推导 -->
+                <el-select v-model="row.summaryType" size="small" clearable placeholder="不汇总">
+                  <el-option label="求和" value="sum" />
+                  <el-option label="去重计数" value="count" />
+                  <el-option label="年月组合计数" value="month_count" />
+                  <el-option label="平均值" value="avg" />
+                  <el-option label="最大值" value="max" />
+                  <el-option label="最小值" value="min" />
+                </el-select>
               </template>
             </el-table-column>
             <el-table-column label="格式" width="120">
@@ -410,12 +419,17 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { reportApi, type ReportCategory, type ReportDetailDto, type ReportExecuteResult } from '@/api/report'
 import request from '@/utils/request'
 import { ElMessage } from 'element-plus'
 import DataSourceDialog from './components/DataSourceDialog.vue'
 import PivotTable from './components/PivotTable.vue'
 import { formatDateTimeSafe, formatMoney, formatSummaryValue } from '@/utils/date'
+
+// P2-DESIGNER 修复：预览接口仅管理员可用（后端 EnsureAdmin），前端按 isAdmin 控制测试按钮与自动执行
+const authStore = useAuthStore()
+import { useSalespersonScope } from '@/composables/useSalespersonScope'
 
 const route = useRoute()
 const router = useRouter()
@@ -454,19 +468,13 @@ const testLoading = ref(false)
 const testParams = ref<Record<string, any>>({})
 const testActiveTab = ref('table')
 const testSelectOptions = ref<Record<string, any[]>>({})
-const testSalespersonList = ref<any[]>([])
-const testCurrentSalesperson = ref<any>(null)
-
-// 业务员（非主管）只能看到自己的选项，主管/非业务员能看到所有业务员
-const testIsRestrictedSalesperson = computed(() =>
-  testCurrentSalesperson.value?.isSalesperson && testCurrentSalesperson.value?.type !== 'supervisor'
-)
-const filteredTestSalespersonList = computed(() => {
-  if (testIsRestrictedSalesperson.value && testCurrentSalesperson.value?.salespersonCode) {
-    return testSalespersonList.value.filter((sp: any) => sp.code === testCurrentSalesperson.value?.salespersonCode)
-  }
-  return testSalespersonList.value
-})
+// C1 修复：统一使用 useSalespersonScope 组合式函数（原此处内联复制实现，别名 test*）
+const {
+  salespersonList: testSalespersonList,
+  currentSalesperson: testCurrentSalesperson,
+  isRestrictedSalesperson: testIsRestrictedSalesperson,
+  filteredSalespersonList: filteredTestSalespersonList
+} = useSalespersonScope()
 
 // 测试结果分页 + 排序
 const testCurrentPage = ref(1)
@@ -598,7 +606,15 @@ async function loadTestOptions() {
 function initTestParams() {
   if (!form.value.filters?.length) return
   const cached = sessionStorage.getItem(SESSION_KEY_PREFIX + (form.value.id || 'new'))
-  const cachedParams: Record<string, any> = cached ? JSON.parse(cached) : {}
+  // C3 修复：缓存损坏（被篡改/半写入）时 JSON.parse 抛异常会导致页面中断，回退空对象
+  let cachedParams: Record<string, any> = {}
+  if (cached) {
+    try {
+      cachedParams = JSON.parse(cached)
+    } catch {
+      cachedParams = {}
+    }
+  }
   const params: Record<string, any> = {}
   form.value.filters.forEach(f => {
     const key = f.fieldName
@@ -666,14 +682,13 @@ async function handleSave() {
   }
   saving.value = true
   try {
-    // 将 isSummary 映射为 summaryType（数字/金额列求和，其他列计数）
+    // M-TOTAL 设置化：汇总方式直接来自字段下拉的 summaryType（空=none 不汇总），
+    // 不再由 isSummary 布尔按列类型推导（原数字/金额→sum、其他→count 的隐式规则已废弃）
     const payload = { ...form.value }
     if (payload.fields) {
       payload.fields = payload.fields.map(f => ({
         ...f,
-        summaryType: f.isSummary
-          ? (f.fieldType === 'number' || f.fieldType === 'money' ? 'sum' : 'count')
-          : ''
+        summaryType: f.summaryType || ''
       }))
     }
     // 确保 charts 中 jsonb 字段为合法 JSON
@@ -706,8 +721,8 @@ async function handleTest() {
   testCurrentSalesperson.value = null
   await loadTestOptions()
   initTestParams()
-  // 如果没有过滤条件，自动执行一次查询
-  if (!form.value.filters?.length) {
+  // P2-DESIGNER 修复：预览接口仅管理员可用（后端 EnsureAdmin），非管理员不自动执行
+  if (authStore.isAdmin && !form.value.filters?.length) {
     await handleTestRun()
   }
 }
@@ -740,9 +755,7 @@ async function handleTestRun() {
         width: f.width,
         align: f.align,
         isSortable: f.isSortable,
-        summaryType: f.isSummary
-          ? (f.fieldType === 'number' || f.fieldType === 'money' ? 'sum' : 'count')
-          : '',
+        summaryType: f.summaryType || '',
         formatPattern: f.formatPattern
       })),
       pageSize: 50
@@ -783,7 +796,6 @@ function addField() {
     isSortable: false,
     isFilterable: false,
     isGroupable: false,
-    isSummary: false,
     summaryType: '',
     formatPattern: ''
   })

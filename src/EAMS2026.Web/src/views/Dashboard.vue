@@ -43,7 +43,9 @@
           </div>
 
           <div v-else-if="widget.widgetType === 'chart'" class="chart-widget">
-            <div :ref="el => setChartRef(widget.widgetKey, el)" style="height: 300px;"></div>
+            <!-- B7 修复：图表容器带 data-key 属性，渲染后由 renderCharts 定位并 echarts.init -->
+            <div v-for="(cfg, idx) in chartConfigs(widget)" :key="idx" class="chart-box" :data-chart-key="widget.widgetKey + '-' + idx" style="height: 300px;"></div>
+            <el-empty v-if="!chartConfigs(widget).length" description="图表组件未配置" />
           </div>
 
           <div v-else class="default-widget">
@@ -58,18 +60,81 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import * as echarts from 'echarts'
 import { useAuthStore } from '@/stores/auth'
 import { dashboardApi } from '@/api/dashboard'
 
 const authStore = useAuthStore()
 const loading = ref(false)
 const widgets = ref<any[]>([])
-const chartRefs = ref<Record<string, any>>({})
 let refreshTimers: ReturnType<typeof setInterval>[] = []
+// B7 修复：echarts 实例按 widgetKey+序号 管理，随组件卸载统一 dispose（原代码只收集 DOM ref 从不初始化）
+const chartInstances: Record<string, echarts.ECharts> = {}
 
-function setChartRef(key: string, el: any) {
-  if (el) chartRefs.value[key] = el
+/**
+ * 从 widget 配置提取图表定义。
+ * 支持两种配置形态：
+ *   1. config.charts: [{ title, chartType, xField, yField }] —— 多图
+ *   2. config.{title, chartType, xField, yField} —— 单图
+ * 数据统一取 widget.data?.value（数据源执行结果，行数组）。
+ */
+function chartConfigs(widget: any): any[] {
+  const cfg = widget?.config || {}
+  const list = Array.isArray(cfg.charts) && cfg.charts.length ? cfg.charts : [cfg]
+  return list.filter((c: any) => c && (c.chartType || c.type))
+}
+
+/** 渲染单个图表：按 ChartPanel 相同的配置→option 逻辑（pie 用 data 映射，line/bar 用 x/y 字段） */
+function renderChart(widget: any, key: string, chart: any) {
+  const el = document.querySelector<HTMLElement>(`[data-chart-key="${key}"]`)
+  if (!el) return
+  const rows = Array.isArray(widget.data?.value) ? widget.data.value : []
+  const chartType = chart.chartType || chart.type || 'bar'
+
+  const option: Record<string, unknown> = {
+    title: chart.title ? { text: chart.title, left: 'center' } : undefined,
+    tooltip: { trigger: 'axis' }
+  }
+  let yField = ''
+  try {
+    const parsed = JSON.parse(chart.yFields as string)
+    yField = Array.isArray(parsed) && parsed.length > 0 ? parsed[0] : ''
+  } catch {
+    yField = chart.yFields as string
+  }
+  const xField = chart.xField
+  if (!xField || !yField || rows.length === 0) {
+    option.title = { text: chart.title || '图表数据缺失', left: 'center' }
+    option.xAxis = { type: 'category', data: [] }
+    option.yAxis = { type: 'value' }
+    option.series = [{ type: chartType, data: [] }]
+  } else {
+    const categories = rows.map((r: any) => r[xField])
+    const values = rows.map((r: any) => Number(r[yField]) || 0)
+    if (chartType === 'pie') {
+      option.series = [{ type: 'pie', data: categories.map((name: any, i: number) => ({ name, value: values[i] })), radius: '50%' }]
+    } else {
+      option.xAxis = { type: 'category', data: categories }
+      option.yAxis = { type: 'value' }
+      option.series = [{ type: chartType, data: values, smooth: chartType === 'line' }]
+    }
+  }
+
+  // B7：复用实例避免重复创建（refreshInterval 刷新时 setOption 增量更新）
+  const inst = chartInstances[key] || echarts.init(el)
+  chartInstances[key] = inst
+  inst.setOption(option as echarts.EChartsOption)
+}
+
+/** 渲染全部 chart 组件（widget 数据或配置变化后调用） */
+function renderCharts() {
+  widgets.value.forEach(widget => {
+    if (widget.widgetType !== 'chart') return
+    chartConfigs(widget).forEach((chart, idx) => {
+      renderChart(widget, `${widget.widgetKey}-${idx}`, chart)
+    })
+  })
 }
 
 async function fetchDashboard() {
@@ -78,9 +143,18 @@ async function fetchDashboard() {
     const res: any = await dashboardApi.getMyDashboard()
     widgets.value = res.data || []
     await nextTick()
+    renderCharts() // B7：DOM 渲染完成后初始化 echarts
     setupRefreshTimers()
   } finally { loading.value = false }
 }
+
+// B7：widget 数据刷新（定时器）后同步重绘图表
+watch(widgets, async () => {
+  if (widgets.value.length) {
+    await nextTick()
+    renderCharts()
+  }
+}, { deep: true })
 
 function setupRefreshTimers() {
   refreshTimers.forEach(t => clearInterval(t))
@@ -104,7 +178,11 @@ function setupRefreshTimers() {
 }
 
 onMounted(fetchDashboard)
-onUnmounted(() => refreshTimers.forEach(t => clearInterval(t)))
+onUnmounted(() => {
+  refreshTimers.forEach(t => clearInterval(t))
+  // B7：统一销毁 echarts 实例，避免内存泄漏 / resize 监听残留
+  Object.values(chartInstances).forEach(inst => inst?.dispose())
+})
 </script>
 
 <style scoped>
@@ -113,28 +191,5 @@ onUnmounted(() => refreshTimers.forEach(t => clearInterval(t)))
 .widget-header { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500; }
 .stat-widget { text-align: center; padding: 20px 0; }
 .stat-value { font-size: 36px; font-weight: bold; color: #409eff; }
-.welcome-widget h3 { margin: 0 0 12px; font-size: 18px; }
-.welcome-widget p { margin: 8px 0; color: #666; }
-.list-widget { padding: 10px 0; }
-.log-meta { color: #999; font-size: 12px; margin-top: 4px; }
-.quick-links-widget { padding: 10px 0; }
-.quick-link-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 20px;
-  border-radius: 8px;
-  background: #f5f7fa;
-  text-decoration: none;
-  color: #606266;
-  transition: all 0.3s;
-}
-.quick-link-item:hover {
-  background: #ecf5ff;
-  color: #409eff;
-  transform: translateY(-2px);
-}
-.chart-widget { min-height: 300px; }
-.default-widget pre { white-space: pre-wrap; word-break: break-all; color: #999; font-size: 12px; }
+.chart-box { width: 100%; }
 </style>

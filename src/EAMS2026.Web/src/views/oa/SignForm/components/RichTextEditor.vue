@@ -105,6 +105,7 @@ import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
 import { Extension } from '@tiptap/core'
+import { sanitizeHtml } from '@/utils/sanitize'
 
 // ===== 自定义字号扩展 =====
 const FontSize = Extension.create({
@@ -268,7 +269,8 @@ const editor = useEditor({
   },
   onUpdate: ({ editor: ed }) => {
     syncToolbarState(ed)
-    emit('update:modelValue', ed.getHTML())
+    // 存储型 XSS 纵深防御：富文本输出前按白名单净化
+    emit('update:modelValue', sanitizeHtml(ed.getHTML()))
   },
   onSelectionUpdate: ({ editor: ed }) => {
     syncToolbarState(ed)

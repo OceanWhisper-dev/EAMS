@@ -17,10 +17,13 @@ public class OperationLogMiddleware
         "/api/auth/login",
         "/api/auth/profile",
         "/api/health",
-        "/api/reports/preview",
-        "/api/reports/execute",
+        "/api/erp/reports/preview",
+        "/api/erp/reports/execute",
         "/swagger",
         "/favicon.ico",
+        // 政采静态站：/gpo 入口与 /sdzc 内部资源均属静态资源，不写操作日志
+        "/gpo",
+        "/sdzc",
         ".js",
         ".css",
         ".png",
@@ -99,7 +102,8 @@ public class OperationLogMiddleware
             {
                 bodyExceededLimit = true;
                 context.Response.Body = originalBodyStream;
-                context.Response.StatusCode = 200;
+                // 注意：不强制改写状态码，保留接口原始状态（如 500/400），
+                // 避免把真实失败伪装成成功 200；仅替换响应体为截断提示。
                 context.Response.ContentType = "application/json";
                 var skipMsg = System.Text.Encoding.UTF8.GetBytes(
                     "{\"message\":\"响应数据量过大已截断，请使用分页参数\"}");

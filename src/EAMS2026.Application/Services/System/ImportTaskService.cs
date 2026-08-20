@@ -7,6 +7,8 @@ namespace EAMS2026.Application.Services.System;
 public class ImportTaskInfo
 {
     public string TaskId { get; set; } = string.Empty;
+    /// <summary>任务创建者（N1 修复：SignalR JoinTaskGroup 校验归属用，防止任意用户订阅他人任务进度）</summary>
+    public long OwnerUserId { get; set; }
     public int Progress { get; set; }
     public string Status { get; set; } = "pending";
     public string Message { get; set; } = string.Empty;
@@ -23,12 +25,13 @@ public class ImportTaskService : IImportTaskService
         _logger = logger;
     }
 
-    public string CreateTask()
+    public string CreateTask(long ownerUserId)
     {
         var taskId = Guid.NewGuid().ToString("N");
         _tasks[taskId] = new ImportTaskInfo
         {
             TaskId = taskId,
+            OwnerUserId = ownerUserId,
             Status = "running",
             CreatedAt = DateTime.Now
         };

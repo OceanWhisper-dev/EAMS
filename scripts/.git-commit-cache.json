@@ -1,0 +1,9 @@
+{
+  "state": "committed",
+  "savedAt": "2026-07-31 13:42:10",
+  "subject": "feat: 版本0.5 增加签呈模块 修复以前版本的暗伤",
+  "pendingRemotes": [
+    "origin"
+  ],
+  "commitHash": "50dfc1e"
+}

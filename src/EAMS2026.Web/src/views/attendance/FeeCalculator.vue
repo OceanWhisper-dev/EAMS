@@ -69,15 +69,16 @@ import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { attendanceApi } from '@/api/attendance'
-import { downloadBlob, importExportApi } from '@/api/system'
-import { openPrintWindow } from '@/utils/print'
+import { useCrudOperations } from '@/composables/useCrudOperations'
 
 const loading = ref(false)
 const submitting = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
-const list = ref<any[]>([])
-const dayTypes = ref<any[]>([])
+// Q2-any 收敛：行接口（字段按模板使用抽取）
+interface FeeCalculatorRow { id: number; dayTypeId: number; rangeA: number; rangeB: number; rangePrice: number }
+const list = ref<FeeCalculatorRow[]>([])
+const dayTypes = ref<{ id: number; dayTypeName: string; dayTypeCaption?: string }[]>([])
 const searchDayTypeId = ref<number | undefined>()
 const formRef = ref<FormInstance>()
 const initForm = () => ({ id: 0, dayTypeId: undefined, rangeA: 0, rangeB: 0, rangePrice: 0 })
@@ -156,63 +157,20 @@ onMounted(async () => {
   await fetchData()
 })
 
-async function handleExport() {
-  try {
-    const res: any = await importExportApi.exportData('fee-calculator')
-    downloadBlob(res as unknown as Blob, `费用计算规则_${new Date().toISOString().slice(0, 10)}.xlsx`)
-  } catch { ElMessage.error('导出失败') }
-}
-
-async function handleImport() {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = '.xlsx,.xls'
-  input.onchange = async (e: any) => {
-    const file = e.target.files[0]
-    if (!file) return
-    try {
-      const mode = await ElMessageBox.confirm(
-        '检测到导入文件，请选择导入模式：',
-        '导入模式',
-        {
-          confirmButtonText: '覆盖更新',
-          cancelButtonText: '跳过重复',
-          distinguishCancelAndClose: true
-        }
-      ).then(() => 'overwrite').catch((action: string) => {
-        if (action === 'cancel') return 'skip'
-        throw new Error('cancelled')
-      })
-
-      const overwrite = mode === 'overwrite'
-      const res: any = await importExportApi.importData('fee-calculator', file, overwrite)
-      const data = res.data || {}
-      const { successCount = 0, failCount = 0, errors = [] } = data
-      if (failCount > 0 && errors.length > 0) {
-        ElMessageBox.alert(errors.join('\n'), `导入完成：成功${successCount}条，失败${failCount}条`, { type: 'warning' })
-      } else {
-        ElMessage.success(res.message || `导入完成：成功${successCount}条`)
-      }
-      await fetchData()
-    } catch (err: any) {
-      if (err !== 'cancelled') ElMessage.error(err.message || '导入失败')
-    }
-  }
-  input.click()
-}
-
-async function handlePrint() {
-  if (!list.value.length) {
-    ElMessage.warning('暂无数据可打印')
-    return
-  }
-  openPrintWindow('费用计算规则列表', [
+// C6 修复：统一使用 useCrudOperations（原 handleExport/handleImport/handlePrint 为逐字复制实现）
+const { handleExport, handleImport, handlePrint } = useCrudOperations({
+  module: 'fee-calculator',
+  fileNamePrefix: '费用计算规则',
+  onRefresh: fetchData,
+  printTitle: '费用计算规则列表',
+  printColumns: [
     { label: '日期类型ID', value: (r: any) => r.dayTypeId, align: 'center' },
     { label: '范围A(分钟)', value: (r: any) => r.rangeA, align: 'center' },
     { label: '范围B(分钟)', value: (r: any) => r.rangeB, align: 'center' },
     { label: '金额(元)', value: (r: any) => r.rangePrice, align: 'center' }
-  ], list.value)
-}
+  ],
+  printData: () => list.value
+})
 </script>
 
 <style scoped>

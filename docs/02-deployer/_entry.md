@@ -27,6 +27,9 @@
 | 04 | `04-nginx-setup.md` | 🟢 evergreen | Nginx 反向代理配置示例 |
 | 05 | `05-database-init.md` | 🟢 evergreen | 建库 + 建表 + 种子数据 |
 | 06 | `06-upgrade.md` | 🔵 version-locked | 从上一版本升级的步骤 |
+| 07 | `07-signform-deploy.md` | 🟢 evergreen | 签呈模块发布部署方案 |
+| 08 | `08-schema-diff-tools.md` | 🟢 evergreen | 增量更新工具调研与选型 |
+| 09 | `09-tax-deploy.md` | 🟢 evergreen | 税票模块发布部署方案 |
 | - | `_checklist.md` | 🟢 evergreen | 部署前后检查清单 |
 
 > 🟢 evergreen = 持续维护，不锁版本

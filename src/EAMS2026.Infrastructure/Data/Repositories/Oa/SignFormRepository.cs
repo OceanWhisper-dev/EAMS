@@ -29,7 +29,7 @@ public class SignFormRepository : ISignFormRepository
     public async Task<PagedResult<SignForm>> QueryAsync(string? status, string? templateTypeCode, long? proposerId,
         string? keyword, DateTime? dateFrom, DateTime? dateTo,
         string? attender, string? receiver, string? customerInfo, string? reasonType, string? formNo, string? region,
-        int page, int pageSize)
+        int page, int pageSize, string? attenderExact = null, string[]? attenderNames = null)
     {
         using var conn = _db.CreateConnection();
         var dp = new DynamicParameters();
@@ -46,6 +46,14 @@ public class SignFormRepository : ISignFormRepository
         if (dateFrom.HasValue) { where.Add("form_date >= @DateFrom"); dp.Add("DateFrom", dateFrom.Value); }
         if (dateTo.HasValue) { where.Add("form_date < @DateTo"); dp.Add("DateTo", dateTo.Value.AddDays(1)); }
         if (!string.IsNullOrEmpty(attender)) { where.Add("attender ILIKE @Attender"); dp.Add("Attender", $"%{attender}%"); }
+        // 数据权限：业务员强制精确匹配本人（attenderExact 非空时叠加，非业务员传 null 不影响）
+        if (!string.IsNullOrEmpty(attenderExact)) { where.Add("attender = @AttenderExact"); dp.Add("AttenderExact", attenderExact); }
+        // 数据权限：按目标姓名集合过滤（DataPermissionContext 解析的部门/员工/销售员 → 姓名集合）
+        if (attenderNames is { Length: > 0 })
+        {
+            where.Add("attender = ANY(@AttenderNames)");
+            dp.Add("AttenderNames", attenderNames);
+        }
         if (!string.IsNullOrEmpty(receiver)) { where.Add("receiver ILIKE @Receiver"); dp.Add("Receiver", $"%{receiver}%"); }
         if (!string.IsNullOrEmpty(customerInfo)) { where.Add("customer_info ILIKE @CustomerInfo"); dp.Add("CustomerInfo", $"%{customerInfo}%"); }
         if (!string.IsNullOrEmpty(reasonType)) { where.Add("content_data->>'reasonType' ILIKE @ReasonType"); dp.Add("ReasonType", $"%{reasonType}%"); }

@@ -122,8 +122,7 @@ async function handleSave() {
       layoutHtml: saveHtml,
       layoutCss: saveCss,
       typeName: templateName.value,
-      isEnabled: true,
-      category: ''
+      isEnabled: true
     }
 
     await signFormApi.updateTemplate(templateCode.value, payload)

@@ -24,24 +24,42 @@ public class PrintController : BaseController
     private readonly EmployeeService _employeeService;
     private readonly UserService _userService;
     private readonly RoleService _roleService;
+    private readonly IAuthorizationService _authorizationService;
+
+    /// <summary>打印模块 → 所需权限码映射（S1 安全加固：任意登录用户不再可打印任意模块列表）</summary>
+    private static readonly Dictionary<string, string> ModulePermissionMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["department"] = "department",
+        ["employee"] = "employee",
+        ["user"] = "user",
+        ["role"] = "role"
+    };
 
     public PrintController(
         PrintService printService,
         DepartmentService departmentService,
         EmployeeService employeeService,
         UserService userService,
-        RoleService roleService)
+        RoleService roleService,
+        IAuthorizationService authorizationService)
     {
         _printService = printService;
         _departmentService = departmentService;
         _employeeService = employeeService;
         _userService = userService;
         _roleService = roleService;
+        _authorizationService = authorizationService;
     }
 
     [HttpGet("{module}")]
     public async Task<IActionResult> Print(string module)
     {
+        if (!ModulePermissionMap.TryGetValue(module.ToLowerInvariant(), out var permissionCode)
+            || !(await _authorizationService.AuthorizeAsync(User, null, permissionCode)).Succeeded)
+        {
+            return Forbid();
+        }
+
         string htmlContent;
         string fileName;
 
@@ -107,7 +125,7 @@ public class PrintController : BaseController
         sb.Append("<table><thead><tr><th>ID</th><th>工号</th><th>姓名</th><th>性别</th><th>电话</th><th>职位</th><th>状态</th></tr></thead><tbody>");
         foreach (var emp in employees)
         {
-            sb.Append($"<tr><td>{emp.Id}</td><td>{HtmlEncode(emp.EmployeeNo)}</td><td>{HtmlEncode(emp.Name)}</td><td>{emp.Gender}</td><td>{emp.Phone}</td><td>{HtmlEncode(emp.Position)}</td><td>{(emp.Status ? "在职" : "离职")}</td></tr>");
+            sb.Append($"<tr><td>{emp.Id}</td><td>{HtmlEncode(emp.EmployeeNo)}</td><td>{HtmlEncode(emp.Name)}</td><td>{HtmlEncode(emp.Gender ?? "")}</td><td>{HtmlEncode(emp.Phone ?? "")}</td><td>{HtmlEncode(emp.Position)}</td><td>{(emp.Status ? "在职" : "离职")}</td></tr>");
         }
         sb.Append("</tbody></table></body></html>");
         return sb.ToString();

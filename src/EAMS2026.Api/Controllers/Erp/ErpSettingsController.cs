@@ -23,9 +23,10 @@ public class ErpSettingsController : BaseController
         _reportService = reportService;
     }
 
-    // ==================== 数据源配置 ====================
+    // ==================== 数据源配置（写操作需 erp-settings:datasource 权限）====================
 
     /// <summary>获取所有数据源</summary>
+    [Authorize(Policy = "erp-settings:datasource")]
     [HttpGet("datasources")]
     public async Task<IActionResult> GetDataSources()
     {
@@ -34,6 +35,7 @@ public class ErpSettingsController : BaseController
     }
 
     /// <summary>获取数据源详情</summary>
+    [Authorize(Policy = "erp-settings:datasource")]
     [HttpGet("datasources/{id}")]
     public async Task<IActionResult> GetDataSource(long id)
     {
@@ -42,6 +44,7 @@ public class ErpSettingsController : BaseController
     }
 
     /// <summary>创建数据源</summary>
+    [Authorize(Policy = "erp-settings:datasource")]
     [HttpPost("datasources")]
     public async Task<IActionResult> AddDataSource([FromBody] CreateDataSourceRequest request)
     {
@@ -50,6 +53,7 @@ public class ErpSettingsController : BaseController
     }
 
     /// <summary>更新数据源</summary>
+    [Authorize(Policy = "erp-settings:datasource")]
     [HttpPut("datasources/{id}")]
     public async Task<IActionResult> UpdateDataSource(long id, [FromBody] UpdateDataSourceRequest request)
     {
@@ -58,6 +62,7 @@ public class ErpSettingsController : BaseController
     }
 
     /// <summary>删除数据源</summary>
+    [Authorize(Policy = "erp-settings:datasource")]
     [HttpDelete("datasources/{id}")]
     public async Task<IActionResult> DeleteDataSource(long id)
     {
@@ -66,6 +71,7 @@ public class ErpSettingsController : BaseController
     }
 
     /// <summary>测试数据源连接</summary>
+    [Authorize(Policy = "erp-settings:datasource")]
     [HttpPost("datasources/test")]
     public async Task<IActionResult> TestDataSource([FromBody] TestDataSourceRequest request)
     {
@@ -73,9 +79,10 @@ public class ErpSettingsController : BaseController
         return ok ? Success(null, msg) : Fail(msg);
     }
 
-    // ==================== 业务员映射 ====================
+    // ==================== 业务员映射（写操作需 erp-settings:salesperson 权限）====================
 
     /// <summary>获取所有业务员映射</summary>
+    [Authorize(Policy = "erp-settings:salesperson")]
     [HttpGet("salespersons/mappings")]
     public async Task<IActionResult> GetSalespersonMappings()
     {
@@ -84,6 +91,7 @@ public class ErpSettingsController : BaseController
     }
 
     /// <summary>保存业务员映射</summary>
+    [Authorize(Policy = "erp-settings:salesperson")]
     [HttpPost("salespersons/mappings")]
     public async Task<IActionResult> SaveSalespersonMapping([FromBody] SaveSalespersonMappingRequest request)
     {
@@ -92,6 +100,7 @@ public class ErpSettingsController : BaseController
     }
 
     /// <summary>删除业务员映射</summary>
+    [Authorize(Policy = "erp-settings:salesperson")]
     [HttpDelete("salespersons/mappings/{employeeId}")]
     public async Task<IActionResult> DeleteSalespersonMapping(long employeeId)
     {
@@ -99,7 +108,7 @@ public class ErpSettingsController : BaseController
         return ok ? Success(null, msg) : Fail(msg);
     }
 
-    /// <summary>获取当前用户的业务员映射信息</summary>
+    /// <summary>获取当前用户的业务员映射信息（报表/单据修改页共用，任意登录用户可读）</summary>
     [HttpGet("salespersons/current")]
     public async Task<IActionResult> GetCurrentSalesperson()
     {
@@ -107,7 +116,7 @@ public class ErpSettingsController : BaseController
         return Success(info);
     }
 
-    /// <summary>获取业务员列表（从 erp_settings_salesperson_map 映射表，供下拉框使用）</summary>
+    /// <summary>获取业务员列表（从 erp_settings_salesperson_map 映射表，供下拉框使用，任意登录用户可读）</summary>
     [HttpGet("salespersons")]
     public async Task<IActionResult> GetSalespersons()
     {

@@ -14,6 +14,8 @@ public interface IReportRepository
     // ===== 报表 =====
     Task<IEnumerable<ReportDto>> GetReportsAsync(long? categoryId, long? userId = null);
     Task<ReportDetailDto?> GetReportDetailAsync(long id);
+    /// <summary>已存在（管理员创建）的存储过程类报表 QueryText 集合；用于非管理员“复制后改格式”白名单校验</summary>
+    Task<List<string>> GetProcReportQueryTextsAsync();
     Task<long> AddReportAsync(ReportDetailDto report, long operatorId);
     Task<bool> UpdateReportAsync(ReportDetailDto report, long operatorId);
     Task<bool> DeleteReportAsync(long id);

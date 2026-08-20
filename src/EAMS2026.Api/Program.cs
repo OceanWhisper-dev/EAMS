@@ -60,12 +60,18 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
-// JWT 配置仅从配置文件读取，不提供硬编码回退（安全要求）
+// JWT 配置：SecretKey 优先从环境变量读取（Jwt__SecretKey 覆盖 appsettings.json），
+// 不提供硬编码回退（S4 安全要求：密钥不得明文提交源码）。
 var jwtSettings = builder.Configuration.GetSection("Jwt");
 var secretKey = jwtSettings["SecretKey"];
 if (string.IsNullOrEmpty(secretKey))
 {
-    throw new InvalidOperationException("JWT SecretKey 未在配置文件中设置，请检查 appsettings.json");
+    throw new InvalidOperationException("JWT SecretKey 未在配置文件中设置，请检查 appsettings.json 或环境变量 Jwt__SecretKey");
+}
+if (secretKey.StartsWith("__SET_ENV_", StringComparison.Ordinal))
+{
+    // S4 安全加固：检测到占位符说明未配置真实密钥（源码中不允许出现明文密钥）
+    throw new InvalidOperationException("JWT SecretKey 仍为占位符，请通过环境变量 Jwt__SecretKey 设置真实密钥（至少 32 字符）");
 }
 if (secretKey.Length < 32)
 {
@@ -89,7 +95,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ClockSkew = TimeSpan.Zero
         };
 
-        // SignalR WebSocket 无法发送 Header，改为从 query string 读取 token
+        // SignalR WebSocket 无法发送 Header，改为从 query string 读取 token；
+        // 政采静态站（/gpo，新标签页打开）是顶层导航，只携带 Cookie，也在此读取
         options.Events = new JwtBearerEvents
         {
             OnMessageReceived = context =>
@@ -99,6 +106,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
                 {
                     context.Token = accessToken;
+                }
+                else if (string.IsNullOrEmpty(context.Request.Headers.Authorization.ToString()))
+                {
+                    // 无 Authorization Header（如 /gpo 静态站顶层导航）时回退到 HttpOnly Cookie
+                    var cookieToken = context.Request.Cookies["eams_token"];
+                    if (!string.IsNullOrEmpty(cookieToken))
+                    {
+                        context.Token = cookieToken;
+                    }
                 }
                 return Task.CompletedTask;
             }
@@ -137,6 +153,9 @@ builder.Services.AddResponseCompression(options =>
 
 builder.Services.AddSignalR();
 
+// 注册 HttpContextAccessor（供 AuthService 取客户端 IP 做登录锁定双因子）
+builder.Services.AddHttpContextAccessor();
+
 // 权限校验策略注册
     builder.Services.AddAuthorization(options =>
     {
@@ -144,8 +163,8 @@ builder.Services.AddSignalR();
         options.AddPolicy("super_admin", policy =>
             policy.RequireRole("super_admin"));
 
-        // 通用模块权限策略（与前端权限编码保持一致）
-        var moduleCodes = new[] { "department", "employee", "user", "role", "permission", "dict", "dashboard-config", "operation-log", "message", "attendance", "data-permission", "erp-report", "erp-vouchmodify", "erp-settings" };
+        // 通用模块权限策略（与前端权限编码保持一致），权限码由各业务模块声明
+        var moduleCodes = EAMS2026.Application.Common.Modules.ModulePermissionCodes.All;
         foreach (var code in moduleCodes)
         {
             options.AddPolicy(code, policy =>

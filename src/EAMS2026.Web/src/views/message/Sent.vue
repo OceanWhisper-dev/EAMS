@@ -46,7 +46,7 @@
           </div>
         </div>
         <el-divider />
-        <div class="detail-content" v-html="detail.content.replace(/\n/g, '<br>')" />
+        <div class="detail-content">{{ detail.content }}</div>
       </div>
     </el-dialog>
   </div>
@@ -72,8 +72,8 @@ async function fetchData() {
   loading.value = true
   try {
     const res: any = await messageApi.getSent(page.value, pageSize.value)
-    messages.value = res.data || []
-    total.value = messages.value.length
+    messages.value = res.data?.messages || []
+    total.value = res.data?.total || 0
   } finally { loading.value = false }
 }
 
@@ -102,6 +102,6 @@ onMounted(fetchData)
 .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 .message-detail .detail-header h2 { margin: 0 0 12px; font-size: 18px; }
 .message-detail .detail-meta { display: flex; gap: 16px; align-items: center; color: #999; font-size: 13px; }
-.message-detail .detail-content { padding: 12px 0; line-height: 1.8; min-height: 100px; }
+.message-detail .detail-content { padding: 12px 0; line-height: 1.8; min-height: 100px; white-space: pre-wrap; word-break: break-word; }
 .pagination-wrap { margin-top: 16px; display: flex; justify-content: flex-end; }
 </style>

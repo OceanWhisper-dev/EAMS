@@ -23,13 +23,21 @@ public partial class ErpConnectionFactory
     private readonly DbConnectionFactory _dbFactory;
     private readonly string _accountSet;
     private readonly string _dataSourceName;
-    private static readonly bool _isLinux = OperatingSystem.IsLinux();
+    private readonly bool _useOdbc;
+    private readonly string _odbcDriverName;
 
-    public ErpConnectionFactory(DbConnectionFactory dbFactory, string accountSet, string dataSourceName)
+    /// <summary>
+    /// useOdbc 为 null 时按平台自动判断（Linux=ODBC，Windows=SqlClient）；
+    /// 传入 true/false 可强制切换，便于开发环境模拟生产 ODBC 路径。
+    /// </summary>
+    public ErpConnectionFactory(DbConnectionFactory dbFactory, string accountSet, string dataSourceName,
+        bool? useOdbc = null, string odbcDriverName = "FreeTDS")
     {
         _dbFactory = dbFactory;
         _accountSet = accountSet;
         _dataSourceName = dataSourceName;
+        _useOdbc = useOdbc ?? OperatingSystem.IsLinux();
+        _odbcDriverName = string.IsNullOrWhiteSpace(odbcDriverName) ? "FreeTDS" : odbcDriverName;
     }
 
     /// <summary>
@@ -54,7 +62,7 @@ public partial class ErpConnectionFactory
     public IDbConnection CreateConnection()
     {
         var connStr = GetConnectionString();
-        return _isLinux
+        return _useOdbc
             ? new OdbcCompatibleConnection(CreateOdbcConnection(connStr))
             : new global::System.Data.SqlClient.SqlConnection(connStr);
     }
@@ -65,9 +73,9 @@ public partial class ErpConnectionFactory
         var database = $"UFDATA_{_accountSet}_{year}";
         var connStr = GetConnectionString();
 
-        if (_isLinux)
+        if (_useOdbc)
         {
-            var odbcStr = ConvertToOdbcConnectionString(connStr);
+            var odbcStr = ConvertToOdbcConnectionString(connStr, _odbcDriverName);
             odbcStr = SetDatabaseInOdbcString(odbcStr, database);
             return new OdbcCompatibleConnection(new OdbcConnection(odbcStr));
         }
@@ -87,18 +95,18 @@ public partial class ErpConnectionFactory
     // ==================== Linux ODBC 连接创建 ====================
 
     /// <summary>
-    /// 创建 ODBC 连接，并将 SqlClient 格式的连接字符串转为 FreeTDS ODBC 格式
+    /// 创建 ODBC 连接，并将 SqlClient 格式的连接字符串转为 ODBC 格式
     /// </summary>
-    private static OdbcConnection CreateOdbcConnection(string sqlClientConnStr)
+    private OdbcConnection CreateOdbcConnection(string sqlClientConnStr)
     {
-        var odbcStr = ConvertToOdbcConnectionString(sqlClientConnStr);
+        var odbcStr = ConvertToOdbcConnectionString(sqlClientConnStr, _odbcDriverName);
         return new OdbcConnection(odbcStr);
     }
 
     /// <summary>
-    /// 将 SqlClient 格式的连接字符串转为 FreeTDS ODBC 格式
+    /// 将 SqlClient 格式的连接字符串转为 ODBC 格式
     /// </summary>
-    internal static string ConvertToOdbcConnectionString(string sqlClientConnStr)
+    internal static string ConvertToOdbcConnectionString(string sqlClientConnStr, string driverName = "FreeTDS")
     {
         // 解析 SqlClient 格式
         var server = ExtractValue(sqlClientConnStr, "Server", "Data Source", "Address", "Addr", "Network Address");
@@ -124,7 +132,7 @@ public partial class ErpConnectionFactory
             throw new ArgumentException("无法从连接字符串中解析 Server 地址");
 
         var sb = new System.Text.StringBuilder();
-        sb.Append("Driver=FreeTDS;");
+        sb.Append($"Driver={driverName};");
         sb.Append($"Server={server};");
         sb.Append($"Port={port};");
         sb.Append($"Database={database ?? "master"};");

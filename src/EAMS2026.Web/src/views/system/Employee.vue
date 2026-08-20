@@ -93,7 +93,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
-import { employeeApi, departmentApi, importExportApi, printApi, downloadBlob } from '@/api/system'
+import { employeeApi, departmentApi, importExportApi, printApi, downloadBlob, type EmployeeData, type DepartmentData } from '@/api/system'
 import { openPrintWindow } from '@/utils/print'
 
 const loading = ref(false)
@@ -101,12 +101,13 @@ const submitting = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const showDeleted = ref(false)
-const list = ref<any[]>([])
-const deptTree = ref<any[]>([])
+// Q2-any 收敛：列表/树/表单使用已有接口类型替代 ref<any>
+const list = ref<EmployeeData[]>([])
+const deptTree = ref<DepartmentData[]>([])
 const formRef = ref<FormInstance>()
 
 const initForm = () => ({ id: 0, employeeNo: '', name: '', gender: '男', phone: '', email: '', departmentId: null, position: '', status: true, resignationDate: '' })
-const form = ref<any>(initForm())
+const form = ref(initForm())
 const rules: FormRules = {
   employeeNo: [{ required: true, message: '请输入工号' }],
   name: [{ required: true, message: '请输入姓名' }]

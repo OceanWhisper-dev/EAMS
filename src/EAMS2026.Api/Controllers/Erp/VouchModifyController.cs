@@ -10,8 +10,9 @@ namespace EAMS2026.Api.Controllers.Erp;
 /// <summary>
 /// ERP单据修改控制器
 /// </summary>
+[ApiController]
 [Route("api/erp/vouch-modify")]
-[Authorize]
+[Authorize(Policy = "erp-vouchmodify")]  // 功能权限收口（审查项5）：仅持有 erp-vouchmodify 权限的用户可访问
 public class VouchModifyController : BaseController
 {
     private readonly IVouchModifyService _service;
@@ -27,7 +28,7 @@ public class VouchModifyController : BaseController
     [HttpGet("orders")]
     public async Task<IActionResult> QueryOrders([FromQuery] VouchQueryParam param)
     {
-        var result = await _service.QueryOrdersAsync(param);
+        var result = await _service.QueryOrdersAsync(param, GetUserId());
         return Success(result);
     }
 
@@ -35,7 +36,7 @@ public class VouchModifyController : BaseController
     [HttpGet("dispatches")]
     public async Task<IActionResult> QueryDispatches([FromQuery] VouchQueryParam param)
     {
-        var result = await _service.QueryDispatchesAsync(param);
+        var result = await _service.QueryDispatchesAsync(param, GetUserId());
         return Success(result);
     }
 
@@ -43,7 +44,7 @@ public class VouchModifyController : BaseController
     [HttpGet("unverified-dispatches")]
     public async Task<IActionResult> QueryUnverifiedDispatches([FromQuery] VouchQueryParam param)
     {
-        var result = await _service.QueryUnverifiedDispatchesAsync(param);
+        var result = await _service.QueryUnverifiedDispatchesAsync(param, GetUserId());
         return Success(result);
     }
 
@@ -124,10 +125,14 @@ public class VouchModifyController : BaseController
         [FromQuery] long? operatorId,
         [FromQuery] DateTime? from,
         [FromQuery] DateTime? to,
+        [FromQuery] string? vouchCode,
+        [FromQuery] string? fieldName,
+        [FromQuery] string? newValue,
+        [FromQuery] string? oldValue,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
-        var result = await _service.QueryLogsAsync(vouchType, operatorId, from, to, page, pageSize);
+        var result = await _service.QueryLogsAsync(vouchType, operatorId, from, to, vouchCode, fieldName, newValue, oldValue, page, pageSize, GetUserId());
         return Success(result);
     }
 

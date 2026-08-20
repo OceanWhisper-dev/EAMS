@@ -11,6 +11,21 @@
         <el-form-item label="操作人">
           <el-input v-model="query.operatorId" placeholder="操作人ID" clearable style="width: 120px" />
         </el-form-item>
+        <el-form-item label="单据编号">
+          <el-input v-model="query.vouchCode" placeholder="订单号/发货单号，模糊匹配" clearable style="width: 200px" />
+        </el-form-item>
+        <el-form-item label="修改字段">
+          <el-select v-model="query.fieldName" placeholder="全部" clearable style="width: 120px">
+            <el-option label="客户" value="cCusCode" />
+            <el-option label="发货日期" value="dDate" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="原值">
+          <el-input v-model="query.oldValue" placeholder="修改前值，模糊匹配" clearable style="width: 160px" />
+        </el-form-item>
+        <el-form-item label="新值">
+          <el-input v-model="query.newValue" placeholder="修改后值，模糊匹配" clearable style="width: 160px" />
+        </el-form-item>
         <el-form-item label="时间范围">
           <el-date-picker
             v-model="queryDateRange"
@@ -77,6 +92,10 @@ const loading = ref(false)
 const query = ref({
   vouchType: '',
   operatorId: '',
+  vouchCode: '',
+  fieldName: '',
+  oldValue: '',
+  newValue: '',
   page: 1,
   pageSize: 20
 })
@@ -91,6 +110,10 @@ async function handleQuery() {
     const res = await vouchModifyApi.queryLogs({
       vouchType: query.value.vouchType || undefined,
       operatorId: query.value.operatorId ? Number(query.value.operatorId) : undefined,
+      vouchCode: query.value.vouchCode || undefined,
+      fieldName: query.value.fieldName || undefined,
+      oldValue: query.value.oldValue || undefined,
+      newValue: query.value.newValue || undefined,
       from: queryDateRange.value?.[0],
       to: queryDateRange.value?.[1],
       page: query.value.page,
@@ -104,7 +127,7 @@ async function handleQuery() {
 }
 
 function resetQuery() {
-  query.value = { vouchType: '', operatorId: '', page: 1, pageSize: 20 }
+  query.value = { vouchType: '', operatorId: '', vouchCode: '', fieldName: '', oldValue: '', newValue: '', page: 1, pageSize: 20 }
   queryDateRange.value = null
   handleQuery()
 }

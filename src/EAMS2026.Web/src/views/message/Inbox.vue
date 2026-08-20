@@ -57,7 +57,7 @@
           </div>
         </div>
         <el-divider />
-        <div class="detail-content" v-html="detail.content.replace(/\n/g, '<br>')" />
+        <div class="detail-content">{{ detail.content }}</div>
         <el-divider />
         <div class="detail-reply">
           <el-input v-model="replyContent" type="textarea" :rows="3" placeholder="输入回复内容..." />
@@ -97,7 +97,7 @@ async function fetchData() {
       messageApi.getUnreadCount()
     ])
     messages.value = listRes.data?.messages || []
-    total.value = messages.value.length
+    total.value = listRes.data?.total || 0
     unreadCount.value = unreadRes.data || 0
   } finally { loading.value = false }
 }
@@ -158,7 +158,7 @@ onMounted(fetchData)
 .unread-badge :deep(.el-badge__content) { top: 8px; }
 .message-detail .detail-header h2 { margin: 0 0 12px; font-size: 18px; }
 .message-detail .detail-meta { display: flex; gap: 16px; align-items: center; color: #999; font-size: 13px; }
-.message-detail .detail-content { padding: 12px 0; line-height: 1.8; min-height: 100px; }
+.message-detail .detail-content { padding: 12px 0; line-height: 1.8; min-height: 100px; white-space: pre-wrap; word-break: break-word; }
 .detail-reply { margin-top: 12px; }
 .reply-actions { margin-top: 8px; text-align: right; }
 .pagination-wrap { margin-top: 16px; display: flex; justify-content: flex-end; }

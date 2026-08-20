@@ -1,6 +1,6 @@
 # EAMS2026 企业管理系统
 
-> **版本**: v0.4.2026.0630 | **构建日期**: 2026-06-29 | **状态**: 开发中
+> **版本**: v0.6.2026.0820 | **构建日期**: 2026-08-20 | **状态**: 开发中
 
 ---
 
@@ -44,9 +44,11 @@ eams2026/
 │   ├── publish.ps1                # 发布脚本（编译 + 前端构建）
 │   ├── db-diff.ps1                # 数据库差异对比
 │   ├── backup.ps1                 # 数据库备份
-│   ├── migrate-reports.ps1        # 报表数据迁移
-│   ├── seed-datasource.sql        # 数据源种子数据
-│   └── sync-from-production.ps1   # 从生产环境同步
+│   ├── sync-from-production.ps1   # 从生产环境同步
+│   ├── tax-data-sync.ps1          # 税票数据同步（历史税票/基础数据）
+│   ├── deploy-sdzc.ps1            # 政采订单静态站部署（web-static/sdzcOrder）
+│   └── README.md                  # 脚本清单与归档索引（废弃脚本见 backups/）
+├── web-static/                     # 大体积静态资源（gitignore）：政采订单站 sdzcOrder/
 └── .gitignore
 ```
 

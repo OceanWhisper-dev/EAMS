@@ -101,10 +101,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import type { FormInstance, FormRules } from 'element-plus'
-import { roleApi, permissionApi, userApi, importExportApi, downloadBlob } from '@/api/system'
+import type { FormInstance, FormRules, ElTree } from 'element-plus'
+import { roleApi, permissionApi, userApi, importExportApi, downloadBlob, type RoleData, type PermissionData } from '@/api/system'
 import { openPrintWindow } from '@/utils/print'
 
 const loading = ref(false)
@@ -113,20 +113,21 @@ const dialogVisible = ref(false)
 const permDialogVisible = ref(false)
 const isEdit = ref(false)
 const showDeleted = ref(false)
-const list = ref<any[]>([])
-const permTree = ref<any[]>([])
+// Q2-any 收敛：列表/树/表单使用已有接口类型替代 ref<any>（接口带索引签名，兼容后端返回）
+const list = ref<RoleData[]>([])
+const permTree = ref<PermissionData[]>([])
 const currentRoleId = ref(0)
-const permTreeRef = ref<any>()
+const permTreeRef = ref<InstanceType<typeof ElTree>>()
 const submittingPerms = ref(false)
 const formRef = ref<FormInstance>()
 
 const userDialogVisible = ref(false)
 const submittingUsers = ref(false)
-const allUsers = ref<any[]>([])
+const allUsers = ref<{ id: number; label: string }[]>([])
 const selectedUserIds = ref<number[]>([])
 
 const initForm = () => ({ id: 0, name: '', code: '', description: '', sortOrder: 0, status: true })
-const form = ref<any>(initForm())
+const form = ref(initForm())
 const rules: FormRules = {
   name: [{ required: true, message: '请输入角色名称' }],
   code: [{ required: true, message: '请输入角色编码' }]
@@ -208,13 +209,17 @@ async function handleAssignPermissions(row: any) {
   const permRes: any = await permissionApi.getTree()
   permTree.value = permRes.data || []
   const rolePermRes: any = await roleApi.getPermissions(row.id)
+  // B-R1 修复：el-dialog + el-tree 需渲染完成后再回填勾选，
+  // 否则 setCheckedNodes 在树挂载前调用不生效，已分配权限不回显（与 DataPermission B2 同类）
+  await nextTick()
   permTreeRef.value?.setCheckedNodes(rolePermRes.data || [])
 }
 
 async function handleSubmitPermissions() {
   submittingPerms.value = true
   try {
-    const checkedIds = permTreeRef.value?.getCheckedKeys() || []
+    // Q2-any 收敛：el-tree getCheckedKeys 返回 TreeKey[](string|number)，后端要求 number[]，显式转换
+    const checkedIds = (permTreeRef.value?.getCheckedKeys() || []).map(k => Number(k)).filter(n => !isNaN(n))
     await roleApi.assignPermissions(currentRoleId.value, checkedIds)
     ElMessage.success('权限分配成功')
     permDialogVisible.value = false

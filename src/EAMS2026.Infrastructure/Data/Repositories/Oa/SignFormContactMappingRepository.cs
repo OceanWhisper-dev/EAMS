@@ -32,7 +32,7 @@ public class SignFormContactMappingRepository : ISignFormContactMappingRepositor
         using var conn = _db.CreateConnection();
         var sql = @"INSERT INTO oa_sign_form_contact_mapping (employee_id, contact_type, sort_order, display_name, department, created_at)
                     VALUES (@EmployeeId, @ContactType, @SortOrder, @DisplayName, @Department, @CreatedAt)
-                    ON CONFLICT (COALESCE(NULLIF(employee_id, 0), -1), contact_type) DO UPDATE SET sort_order = @SortOrder, display_name = @DisplayName, department = @Department
+                    ON CONFLICT (employee_id, contact_type) WHERE employee_id > 0 DO UPDATE SET sort_order = @SortOrder, display_name = @DisplayName, department = @Department
                     RETURNING id";
         return await conn.ExecuteScalarAsync<long>(sql, mapping);
     }

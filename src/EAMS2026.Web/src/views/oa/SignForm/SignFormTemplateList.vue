@@ -10,9 +10,6 @@
       <el-table :data="list" v-loading="loading" stripe style="width:100%">
         <el-table-column prop="templateCode" label="模板编码" width="150" />
         <el-table-column prop="templateName" label="模板名称" width="150" />
-        <el-table-column prop="category" label="分类" width="100">
-          <template #default="{ row }"><el-tag size="small">{{ row.category }}</el-tag></template>
-        </el-table-column>
         <el-table-column prop="version" label="版本" width="60" />
         <el-table-column label="启用" width="60">
           <template #default="{ row }">{{ row.isEnabled ? '✅' : '❌' }}</template>
@@ -41,15 +38,6 @@
         </el-form-item>
         <el-form-item label="模板名称" required>
           <el-input v-model="form.templateName" placeholder="如 开票申请" />
-        </el-form-item>
-        <el-form-item label="分类">
-          <el-select v-model="form.category" style="width:200px">
-            <el-option label="财务" value="finance" />
-            <el-option label="采购" value="purchase" />
-            <el-option label="价格" value="price" />
-            <el-option label="物流" value="logistics" />
-            <el-option label="其他" value="other" />
-          </el-select>
         </el-form-item>
         <el-form-item label="启用">
           <el-switch v-model="form.isEnabled" />
@@ -84,7 +72,7 @@ const dialogVisible = ref(false)
 const editing = ref<any>(null)
 
 const form = ref({
-  templateCode: '', templateName: '', category: 'other', isEnabled: true,
+  templateCode: '', templateName: '', isEnabled: true,
   fieldsConfig: '{}', layoutConfig: '{}'
 })
 
@@ -110,7 +98,6 @@ async function handleSave() {
     if (editing.value) {
       await signFormApi.updateTemplate(editing.value.templateCode, {
         templateName: form.value.templateName,
-        category: form.value.category,
         fieldsConfig: form.value.fieldsConfig,
         layoutConfig: form.value.layoutConfig,
         isEnabled: form.value.isEnabled
@@ -133,13 +120,12 @@ function showDialog(row: any) {
     form.value = {
       templateCode: row.templateCode,
       templateName: row.templateName,
-      category: row.category || 'other',
       isEnabled: row.isEnabled,
       fieldsConfig: row.fieldsConfig || '{}',
       layoutConfig: row.layoutConfig || '{}'
     }
   } else {
-    form.value = { templateCode: '', templateName: '', category: 'other', isEnabled: true, fieldsConfig: '{}', layoutConfig: '{}' }
+    form.value = { templateCode: '', templateName: '', isEnabled: true, fieldsConfig: '{}', layoutConfig: '{}' }
   }
   dialogVisible.value = true
 }

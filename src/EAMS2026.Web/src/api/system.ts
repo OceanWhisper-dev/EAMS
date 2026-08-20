@@ -15,20 +15,21 @@ export interface DepartmentData {
   id?: number
   name: string
   parentId?: number | null
+  children?: DepartmentData[]
   [key: string]: unknown
 }
 
 export interface EmployeeData {
   id?: number
   name: string
-  departmentId?: number
+  departmentId?: number | null
   [key: string]: unknown
 }
 
 export interface UserData {
   id?: number
   username: string
-  employeeId?: number
+  employeeId?: number | null
   [key: string]: unknown
 }
 
@@ -45,6 +46,7 @@ export interface PermissionData {
   name: string
   code?: string
   parentId?: number | null
+  children?: PermissionData[]
   [key: string]: unknown
 }
 
@@ -146,6 +148,7 @@ export const roleApi = {
 
 export const permissionApi = {
   getTree: () => api.get('/permission/tree'),
+  getMyMenu: () => api.get('/my-menu'),
   getById: (id: number) => api.get(`/permission/${id}`),
   create: (data: any) => api.post('/permission', data),
   update: (data: any) => api.put('/permission', data),

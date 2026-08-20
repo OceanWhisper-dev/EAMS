@@ -21,7 +21,7 @@
           </template>
         </el-table-column>
         <el-table-column label="创建时间" width="180" sortable="custom">
-          <template #default="{ row }">{{ row.createdAt ? new Date(row.createdAt).toLocaleString() : '--' }}</template>
+          <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
@@ -88,6 +88,7 @@ import { ref, computed, onMounted } from 'vue'
 import { erpSettingsApi } from '@/api/erpSettings'
 import { employeeApi } from '@/api/system'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { formatDateTime } from '@/utils/date'
 
 const loading = ref(false)
 const submitting = ref(false)

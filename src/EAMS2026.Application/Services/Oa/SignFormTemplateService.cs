@@ -36,7 +36,6 @@ public class SignFormTemplateService : ISignFormTemplateService
         {
             TemplateCode = request.TemplateCode,
             TemplateName = request.TemplateName,
-            Category = request.Category,
             FieldsConfig = request.FieldsConfig,
             LayoutConfig = request.LayoutConfig,
             ErpReadConfig = request.ErpReadConfig,
@@ -57,7 +56,6 @@ public class SignFormTemplateService : ISignFormTemplateService
         if (existing == null) return (false, "模板不存在", null);
 
         existing.TemplateName = request.TemplateName;
-        existing.Category = request.Category;
         existing.FieldsConfig = request.FieldsConfig;
         existing.LayoutConfig = request.LayoutConfig;
         existing.LayoutHtml = request.LayoutHtml;
@@ -82,7 +80,7 @@ public class SignFormTemplateService : ISignFormTemplateService
 
     private static SignFormTemplateDto MapToDto(SignFormTemplate t) => new()
     {
-        Id = t.Id, TemplateCode = t.TemplateCode, TemplateName = t.TemplateName, Category = t.Category,
+        Id = t.Id, TemplateCode = t.TemplateCode, TemplateName = t.TemplateName,
         FieldsConfig = t.FieldsConfig, LayoutConfig = t.LayoutConfig,
         LayoutHtml = t.LayoutHtml, LayoutCss = t.LayoutCss,
         ErpReadConfig = t.ErpReadConfig, ErpWriteConfig = t.ErpWriteConfig,

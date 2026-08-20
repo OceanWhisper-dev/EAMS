@@ -78,6 +78,8 @@ public class AttendanceController : BaseController
         return ok ? Success("删除成功") : Fail("删除失败");
     }
 
+/// <summary>导出员工（基础数据）—— attendance:export 按钮级权限</summary>
+    [Authorize(Policy = "attendance:export")]
     [HttpGet("employees/export")]
     public async Task<IActionResult> ExportEmployees()
     {
@@ -320,6 +322,8 @@ public class AttendanceController : BaseController
         return await ExecuteAsync(() => _attendanceService.DeleteFeeCalculatorAsync(id, GetUserId()));
     }
 
+/// <summary>HWATT 员工同步 —— attendance:import 按钮级权限（写操作收口）</summary>
+    [Authorize(Policy = "attendance:import")]
     [HttpPost("hwatt/sync-employees")]
     public async Task<IActionResult> SyncEmployees()
     {
@@ -327,6 +331,8 @@ public class AttendanceController : BaseController
         return Success(result);
     }
 
+/// <summary>HWATT 打卡导入 —— attendance:import 按钮级权限</summary>
+    [Authorize(Policy = "attendance:import")]
     [HttpPost("hwatt/import-records")]
     public async Task<IActionResult> ImportDeviceAttendance([FromBody] AttendanceImportRequest request)
     {
@@ -334,10 +340,12 @@ public class AttendanceController : BaseController
         return Success(new { count });
     }
 
+/// <summary>HWATT 全量导入 —— attendance:import-all 按钮级权限</summary>
+    [Authorize(Policy = "attendance:import-all")]
     [HttpPost("hwatt/import-all-records")]
     public async Task<IActionResult> ImportAllEmployeeAttendance([FromBody] AttendanceAllEmployeeRequest request)
     {
-        var taskId = _importTaskService.CreateTask();
+        var taskId = _importTaskService.CreateTask(GetUserId());
         var userId = GetUserId();
 
         await _backgroundTaskService.EnqueueAsync(async (scopeFactory, ct) =>
@@ -345,17 +353,29 @@ public class AttendanceController : BaseController
             using var scope = scopeFactory.CreateScope();
             var attendanceService = scope.ServiceProvider.GetRequiredService<IAttendanceService>();
 
-            await attendanceService.ImportAllEmployeeAttendanceAsync(request, userId,
-                (progress, message) =>
-                {
-                    _importTaskService.UpdateProgress(taskId, progress, message);
-                    _hubContext.Clients.Group(taskId).SendAsync("ProgressUpdate",
-                        new { taskId, progress, message });
-                });
+            try
+            {
+                await attendanceService.ImportAllEmployeeAttendanceAsync(request, userId,
+                    (progress, message) =>
+                    {
+                        _importTaskService.UpdateProgress(taskId, progress, message);
+                        _hubContext.Clients.Group(taskId).SendAsync("ProgressUpdate",
+                            new { taskId, progress, message });
+                    });
 
-            _importTaskService.Complete(taskId, "导入完成");
-            await _hubContext.Clients.Group(taskId).SendAsync("Completed",
-                new { taskId, message = "导入完成" });
+                _importTaskService.Complete(taskId, "导入完成");
+                await _hubContext.Clients.Group(taskId).SendAsync("Completed",
+                    new { taskId, message = "导入完成" });
+            }
+            catch (Exception ex)
+            {
+                // 任务异常处理（防回归：勿移除）——不 catch 时任务状态停留在进行中，
+                // 前端只能靠 10 分钟超时兜底，用户看到"超时"而非真实失败原因。
+                _logger.LogError(ex, "[ImportAllEmployeeAttendance] 全量导入任务异常: taskId={TaskId}", taskId);
+                _importTaskService.Fail(taskId, $"导入任务失败: {ex.Message}");
+                await _hubContext.Clients.Group(taskId).SendAsync("Completed",
+                    new { taskId, message = "导入任务失败", success = false });
+            }
         });
 
         return Success(new { taskId });
@@ -370,6 +390,8 @@ public class AttendanceController : BaseController
         return Success(task);
     }
 
+/// <summary>HWATT 打卡同步 —— attendance:import 按钮级权限（写操作收口）</summary>
+    [Authorize(Policy = "attendance:import")]
     [HttpPost("hwatt/sync-card-records")]
     public async Task<IActionResult> SyncCardRecords([FromBody] AttendanceCardRecordsSyncRequest request)
     {
@@ -386,6 +408,8 @@ public class AttendanceController : BaseController
 
     // ========== 钉钉数据导入 ==========
 
+/// <summary>钉钉员工同步 —— attendance:import 按钮级权限</summary>
+    [Authorize(Policy = "attendance:import")]
     [HttpPost("dingtalk/sync-employees")]
     public async Task<IActionResult> SyncDingTalkEmployees()
     {
@@ -400,6 +424,8 @@ public class AttendanceController : BaseController
         }
     }
 
+/// <summary>钉钉打卡同步 —— attendance:import 按钮级权限</summary>
+    [Authorize(Policy = "attendance:import")]
     [HttpPost("dingtalk/sync-card-records")]
     public async Task<IActionResult> SyncDingTalkCardRecords([FromBody] AttendanceCardRecordsSyncRequest request)
     {

@@ -16,15 +16,15 @@
           </div>
         </div>
         <div class="header-actions">
-          <el-button v-if="detail?.status === 'Draft' && authStore.hasPermission('oa-signform:create')" type="primary" @click="handleSubmit">提交审批</el-button>
-          <el-button v-if="detail?.status === 'Draft' && authStore.hasPermission('oa-signform:create')" @click="goEdit">编辑</el-button>
-          <el-button v-if="detail?.status === 'Pending' && authStore.hasPermission('oa-signform:approve')" type="success"
+          <el-button v-if="detail?.status === 'Draft' && authStore.hasPermission(PERM['oa-signform:create'])" type="primary" @click="handleSubmit">提交审批</el-button>
+          <el-button v-if="detail?.status === 'Draft' && authStore.hasPermission(PERM['oa-signform:create'])" @click="goEdit">编辑</el-button>
+          <el-button v-if="detail?.status === 'Pending' && authStore.hasPermission(PERM['oa-signform:approve'])" type="success"
             @click="approveDialogVisible = true">审批通过</el-button>
-          <el-button v-if="detail?.status === 'Pending' && authStore.hasPermission('oa-signform:approve')" type="danger"
+          <el-button v-if="detail?.status === 'Pending' && authStore.hasPermission(PERM['oa-signform:approve'])" type="danger"
             @click="rejectDialogVisible = true">驳回</el-button>
-          <el-button v-if="detail?.status === 'Pending' && authStore.hasPermission('oa-signform:create')" @click="handleWithdraw">撤回</el-button>
-          <el-button v-if="authStore.hasPermission('oa-signform:view')" type="primary" @click="openPrintDialog">🖨️ 打印</el-button>
-          <el-button v-if="authStore.hasPermission('oa-signform:view')" @click="openPrintLog">📋 打印记录</el-button>
+          <el-button v-if="detail?.status === 'Pending' && authStore.hasPermission(PERM['oa-signform:create'])" @click="handleWithdraw">撤回</el-button>
+          <el-button v-if="authStore.hasPermission(PERM['oa-signform:view'])" type="primary" @click="openPrintDialog">🖨️ 打印</el-button>
+          <el-button v-if="authStore.hasPermission(PERM['oa-signform:view'])" @click="openPrintLog">📋 打印记录</el-button>
         </div>
       </div>
     </el-card>
@@ -123,7 +123,7 @@
 
     <!-- A4 预览 -->
     <el-dialog v-model="previewVisible" title="打印预览" fullscreen top="0">
-      <iframe :srcdoc="previewHtml" style="width:100%;height:calc(100vh - 100px);border:none"></iframe>
+      <iframe :srcdoc="previewHtml" sandbox="" style="width:100%;height:calc(100vh - 100px);border:none"></iframe>
       <template #footer>
         <el-button @click="previewVisible = false">关闭</el-button>
         <el-button type="primary" @click="doPrint">🖨️ 打印</el-button>
@@ -150,6 +150,8 @@ import { signFormApi, attachmentApi, type SignFormDetailDto, type AttachmentItem
 import { useAuthStore } from '@/stores/auth'
 import { Document } from '@element-plus/icons-vue'
 import DynamicFormRenderer from './components/DynamicFormRenderer.vue'
+import { PERM } from '@/permissions'
+import { sanitizeContentData } from '@/utils/sanitize'
 
 const route = useRoute()
 const router = useRouter()
@@ -240,7 +242,7 @@ async function loadDetail() {
   try {
     const res = await signFormApi.getDetail(id)
     detail.value = res.data ?? null
-    contentData.value = JSON.parse(detail.value?.contentData || '{}')
+    contentData.value = (sanitizeContentData(JSON.parse(detail.value?.contentData || '{}')) ?? {}) as Record<string, any>
     // 使用 DB 中真实的公司编码，覆盖 contentData 中的占位值
     if (detail.value?.companyCode) {
       contentData.value.companyCode = detail.value.companyCode

@@ -140,6 +140,15 @@ if ($testStr -match "^OK$") {
 $backupSuffix = (Get-Date -Format "yyyyMMdd_HHmmss")
 $backupDir = "$($Config.BackupRoot)/api_$backupSuffix"
 
+# 方案 A（DB-PGDUMP 重构）：数据库备份/恢复由 PG 所在 LXC（lxc137）通过 SSH 远程执行（Backup:SshHost 配置），
+# lxc131 无需安装 postgresql-client。部署仅提示 SSH 配置要求，不安装任何客户端。
+Write-Step "Step 0/5: Check backup remote mode config (方案 A)" "HEADER"
+if ($null -ne $env:EAMS_BACKUP_SSH_HOST -or $null -ne $env:EAMS_BACKUP_SSH_KEY) {
+    Write-Step "已配置 Backup:SshHost（lxc137 远程执行备份）——需确保 lxc131 → lxc137 SSH 免密可用" "OK"
+} else {
+    Write-Step "未配置 Backup:SshHost：数据库备份将按本地模式执行（需本机 pg_dump）；生产建议配置 lxc137 远程模式" "WARN"
+}
+
 Write-Step "Step 1/5: Backup current API + prepare target dir" "HEADER"
 $setupResult = Invoke-Ssh @"
 mkdir -p $($Config.BackupRoot)
@@ -204,6 +213,11 @@ Restart=always
 RestartSec=10
 Environment=ASPNETCORE_ENVIRONMENT=Production
 Environment=ASPNETCORE_URLS=http://0.0.0.0:${ApiPort}
+# DB-ENVF 修复：部署会整体覆盖本 unit 文件，EnvironmentFile 必须写进模板，
+# 否则部署后 Backup__SshHost 等环境变量丢失（备份退回本地模式报"未找到 pg_dump"）。
+# DB-ENVF v3：统一用 /etc/eams-api.env（与服务名 eams-api 一致，生产已按此命名）；
+# 注意勿用 eams2026-api.env——文件名不统一曾致 "Failed to load environment files" 启动失败。
+EnvironmentFile=/etc/eams-api.env
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=eams-api

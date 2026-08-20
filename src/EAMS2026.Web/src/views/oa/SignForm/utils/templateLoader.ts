@@ -87,8 +87,8 @@ let versionCheckCache = new Map<string, { version: number; time: number }>()
 async function checkVersion(code: string, cachedVersion: number): Promise<boolean> {
   const now = Date.now()
   const vc = versionCheckCache.get(code)
-  // 版本检查结果 30 秒内有效
-  if (vc && now - vc.time < 30_000) {
+  // 版本检查结果仅 3 秒内有效（太短会多一次请求，太长会掩盖刚发生的模板应用导致的版本变化）
+  if (vc && now - vc.time < 3_000) {
     return vc.version === cachedVersion
   }
   try {
@@ -132,6 +132,32 @@ export function compileInlineTemplate(html: string, css: string): CompiledTempla
 }
 
 /**
+ * 模板安全校验（CR-2 修复，防回归：勿移除）：
+ * 模板经运行时编译执行，禁止以下危险全局/语句，防止模板级存储型 XSS。
+ * 仅拦截危险全局引用，不影响合法 Vue 指令（v-model/v-if/v-for/@click 回调、
+ * {{ }} 插值表达式、模板对传入 props 的调用）。
+ */
+const DANGEROUS_PATTERNS: RegExp[] = [
+  /\bwindow\s*[.[\]]/,        // window.* / window[...]
+  /\bdocument\s*[.[\]]/,      // document.* / document[...]
+  /\beval\s*\(/,              // eval(
+  /\bnew\s+Function\s*\(/,    // new Function(
+  /\bfetch\s*\(/,             // fetch(
+  /\bXMLHttpRequest\b/,       // XMLHttpRequest
+  /\bWebSocket\s*\(/,         // new WebSocket(
+  /\blocalStorage\b/,         // localStorage
+  /\bsessionStorage\b/,       // sessionStorage
+  /\btop\s*[.[\]]/,           // top.*（跨窗口）
+  /\bimport\s+[\w{*]/,        // import（ESM 动态加载）
+  /\brequire\s*\(/,           // require(
+]
+
+function isTemplateSafe(html: string): boolean {
+  if (!html) return true
+  return !DANGEROUS_PATTERNS.some(re => re.test(html))
+}
+
+/**
  * 尝试编译 HTML 模板
  */
 function tryCompile(
@@ -140,6 +166,13 @@ function tryCompile(
   version: number
 ): CompiledTemplate | null {
   try {
+    // CR-2 安全校验（防回归：勿移除）——模板经运行时编译（defineComponent）执行，
+    // 禁止危险全局引用，防止模板级存储型 XSS。仅拦截危险全局，不影响合法 Vue 语法
+    // （v-model/v-if/v-for/@click 回调等）；命中返回 null 触发回退到默认模板。
+    if (!isTemplateSafe(html)) {
+      console.error('[TemplateLoader] 模板包含危险全局引用，已拒绝编译并回退默认模板')
+      return null
+    }
     const component = defineComponent({
         template: html,
         props: ['modelValue', 'readonly', 'fieldLabels', 'contactOptions', 'onCustomerRef', 'onCustomerEnter', 'onContentRef', 'onContentEnter'],

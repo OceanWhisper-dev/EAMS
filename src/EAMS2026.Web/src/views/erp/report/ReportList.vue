@@ -3,7 +3,7 @@
     <div class="page-header">
       <h3>报表管理</h3>
       <div>
-        <el-button type="primary" @click="handleAddReport" v-if="hasPermission('erp-report:create')">新增报表</el-button>
+        <el-button type="primary" @click="handleAddReport" v-if="hasPermission(PERM['erp-report:create'])">新增报表</el-button>
         <el-button v-if="authStore.isAdmin" @click="handleExportConfig">导出配置</el-button>
         <el-button v-if="authStore.isAdmin" type="success" @click="handleImportConfig">导入配置</el-button>
       </div>
@@ -194,6 +194,7 @@ import { useAuthStore } from '@/stores/auth'
 import { reportApi, type ReportCategory, type ReportDto } from '@/api/report'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { formatDateTimeSafe } from '@/utils/date'
+import { PERM } from '@/permissions'
 
 const router = useRouter()
 const authStore = useAuthStore()

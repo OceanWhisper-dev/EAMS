@@ -1,7 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Data.Odbc;
-using System.Text.RegularExpressions;
+using System.Text;
 
 namespace EAMS2026.Infrastructure.Data;
 
@@ -76,6 +76,7 @@ public partial class OdbcCompatibleCommand : DbCommand
 {
     private readonly OdbcCommand _inner;
     private DbConnection? _connection;
+    private List<string>? _positionalNames;
 
     public OdbcCompatibleCommand(OdbcCommand inner)
     {
@@ -89,7 +90,13 @@ public partial class OdbcCompatibleCommand : DbCommand
 #pragma warning disable CS8764 // 内层 OdbcCommand 的 CommandText 不是可为 null 的，但包装层暴露的 nullable 合同符合 DbCommand 基类要求
         get => _inner.CommandText;
 #pragma warning restore CS8764
-        set => _inner.CommandText = ConvertNamedToPositional(value ?? string.Empty);
+        set
+        {
+            // 转换时记录每个 ? 对应的原始参数名，供执行前按名复制重复参数
+            var (sql, names) = ConvertNamedToPositionalWithNames(value ?? string.Empty);
+            _positionalNames = names;
+            _inner.CommandText = sql;
+        }
     }
 
     public override int CommandTimeout
@@ -175,14 +182,64 @@ public partial class OdbcCompatibleCommand : DbCommand
     /// ODBC 驱动会将 DateTime 值作为字符传传递，导致 SQL Server 报
     /// "Conversion failed when converting datetime from character string"。
     /// 在执行前扫描参数，对 DateTime 值强制设置 OdbcType = DateTime。
+    /// 同时按 CommandText 中 ? 的顺序复制重复出现的命名参数
+    /// （同一 @param 出现 N 次即复制 N 份同值参数，适配 ODBC 位置参数）。
     /// </summary>
     private void FixParameterTypes()
     {
+        RebindPositionalParameters();
         foreach (OdbcParameter p in _inner.Parameters)
         {
             if (p.Value is DateTime && p.OdbcType != OdbcType.DateTime)
                 p.OdbcType = OdbcType.DateTime;
         }
+    }
+
+    /// <summary>
+    /// ODBC 位置参数要求参数数量与 SQL 中 ? 数量一致。
+    /// 当同一命名参数在 SQL 中出现多次（如 LIKE @kw OR cInvName LIKE @kw）时，
+    /// 转换后的 SQL 会包含多个 ?，但 Dapper 只传入一个参数值。
+    /// 这里按名从 Dapper 传入的参数中取值，为每个 ? 复制一份同值参数，
+    /// 重建参数集合，使数量与 ? 一一对应。
+    /// </summary>
+    private void RebindPositionalParameters()
+    {
+        if (_positionalNames == null || _positionalNames.Count == 0)
+            return;
+        if (_inner.Parameters.Count == _positionalNames.Count)
+            return; // 参数数量已对齐，无需处理
+
+        // 按参数名索引 Dapper 传入的参数（ParameterName 可能带 @ 前缀）
+        var byName = new Dictionary<string, OdbcParameter>(StringComparer.OrdinalIgnoreCase);
+        foreach (OdbcParameter p in _inner.Parameters)
+        {
+            var name = (p.ParameterName ?? "").TrimStart('@');
+            if (name.Length > 0 && !byName.ContainsKey(name))
+                byName[name] = p;
+        }
+
+        var rebuilt = new List<OdbcParameter>();
+        foreach (var name in _positionalNames)
+        {
+            // 缺参时抛异常而非静默跳过：静默跳过会导致参数错位/少参，错误难以排查
+            if (!byName.TryGetValue(name, out var src))
+                throw new InvalidOperationException($"ODBC 参数转换失败：找不到命名参数 @{name} 对应的值，请检查 SQL 与传入参数是否一致");
+
+            var copy = new OdbcParameter
+            {
+                ParameterName = "?",
+                Value = src.Value,
+                OdbcType = src.OdbcType,
+                Size = src.Size,
+                Precision = src.Precision,
+                Scale = src.Scale
+            };
+            rebuilt.Add(copy);
+        }
+
+        _inner.Parameters.Clear();
+        foreach (var p in rebuilt)
+            _inner.Parameters.Add(p);
     }
 
     protected override void Dispose(bool disposing)
@@ -193,11 +250,61 @@ public partial class OdbcCompatibleCommand : DbCommand
 
     // ── 命名参数 → 位置参数转换 ──
 
-    [GeneratedRegex(@"@\w+")]
-    private static partial Regex NamedParamRegex();
-
-    private static string ConvertNamedToPositional(string sql)
+    /// <summary>
+    /// 将 SQL 中的命名参数（@name）替换为 ODBC 位置参数（?），
+    /// 同时记录每个 ? 对应的原始参数名（含重复出现），供执行前按名复制参数。
+    /// 采用词法扫描：识别单引号字符串字面量（含 '' 转义），字面量内的 @ 不会被误替换
+    /// （如 WHERE remark = '@x' 中的 @x 保持原样，避免破坏 SQL 语义）。
+    /// </summary>
+    private static (string Sql, List<string> Names) ConvertNamedToPositionalWithNames(string sql)
     {
-        return NamedParamRegex().Replace(sql, "?");
+        var names = new List<string>();
+        var sb = new StringBuilder(sql.Length);
+        var inString = false;
+
+        for (var i = 0; i < sql.Length; i++)
+        {
+            var c = sql[i];
+
+            if (inString)
+            {
+                sb.Append(c);
+                // '' 是转义的单引号，仍处于字符串内
+                if (c == '\'' && i + 1 < sql.Length && sql[i + 1] == '\'')
+                {
+                    sb.Append('\'');
+                    i++;
+                }
+                else if (c == '\'')
+                {
+                    inString = false;
+                }
+                continue;
+            }
+
+            if (c == '\'')
+            {
+                inString = true;
+                sb.Append(c);
+                continue;
+            }
+
+            // 字符串外的 @name（\w+）→ ?
+            if (c == '@' && i + 1 < sql.Length && (char.IsLetterOrDigit(sql[i + 1]) || sql[i + 1] == '_'))
+            {
+                var start = i + 1;
+                var end = start;
+                while (end < sql.Length && (char.IsLetterOrDigit(sql[end]) || sql[end] == '_'))
+                    end++;
+                names.Add(sql[start..end]);
+                sb.Append('?');
+                i = end - 1;
+                continue;
+            }
+
+            sb.Append(c);
+        }
+
+        return (sb.ToString(), names);
     }
 }

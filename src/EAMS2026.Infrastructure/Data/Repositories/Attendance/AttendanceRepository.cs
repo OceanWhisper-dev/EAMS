@@ -14,7 +14,7 @@ public partial class AttendanceRepository : IAttendanceRepository
         _connectionFactory = connectionFactory;
     }
 
-    public async Task<IEnumerable<AttendanceReport>> GetReportAsync(long? employeeId, DateTime startDate, DateTime endDate, long? departmentId = null)
+    public async Task<IEnumerable<AttendanceReport>> GetReportAsync(long? employeeId, DateTime startDate, DateTime endDate, long[]? departmentIds = null, long[]? systemEmployeeIds = null)
     {
         using var conn = _connectionFactory.CreateConnection();
         var sql = @"SELECT 
@@ -50,15 +50,26 @@ public partial class AttendanceRepository : IAttendanceRepository
           AND (se.resignation_date IS NULL OR r.s_date <= se.resignation_date)";
         if (employeeId.HasValue)
             sql += " AND r.employee_id = @EmployeeId";
-        if (departmentId.HasValue)
-            sql += " AND ae.system_employee_id IN (SELECT id FROM sys_employees WHERE department_id = @DepartmentId AND is_deleted = FALSE)";
+        if (departmentIds != null && departmentIds.Length > 0)
+            sql += " AND ae.system_employee_id IN (SELECT id FROM sys_employees WHERE department_id = ANY(@DepartmentIds) AND is_deleted = FALSE)";
+        if (systemEmployeeIds != null && systemEmployeeIds.Length > 0)
+            sql += " AND ae.system_employee_id = ANY(@SystemEmployeeIds)";
         sql += " ORDER BY r.s_date";
 
         // 注意：StartDate/EndDate 传 string（而非 DateTime）是刻意的 —— 确保 PG 端做 DATE 比较时不受时间部分干扰
-        return await conn.QueryAsync<AttendanceReport>(sql, new { EmployeeId = employeeId, StartDate = startDate.ToString("yyyy-MM-dd"), EndDate = endDate.ToString("yyyy-MM-dd"), DepartmentId = departmentId });
+        return await conn.QueryAsync<AttendanceReport>(sql, new { EmployeeId = employeeId, StartDate = startDate.ToString("yyyy-MM-dd"), EndDate = endDate.ToString("yyyy-MM-dd"), DepartmentIds = departmentIds, SystemEmployeeIds = systemEmployeeIds });
     }
 
-    public async Task<IEnumerable<AttendanceEmployee>> GetEmployeesAsync(long? departmentId = null)
+    public async Task<long?> GetSystemEmployeeIdAsync(long attendanceEmployeeId)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        return await conn.ExecuteScalarAsync<long?>(
+            @"SELECT system_employee_id FROM attendance_employees
+              WHERE employee_id = @EmployeeId AND is_deleted = FALSE LIMIT 1",
+            new { EmployeeId = attendanceEmployeeId });
+    }
+
+    public async Task<IEnumerable<AttendanceEmployee>> GetEmployeesAsync(long[]? departmentIds = null, long[]? systemEmployeeIds = null)
     {
         using var conn = _connectionFactory.CreateConnection();
         var sql = @"SELECT ae.id, ae.employee_id AS EmployeeId,
@@ -75,10 +86,12 @@ public partial class AttendanceRepository : IAttendanceRepository
                     LEFT JOIN attendance_hwatt_employees he ON ae.source = 'hwatt' AND ae.hwatt_employee_id = he.employee_id AND he.is_deleted = FALSE
                     LEFT JOIN attendance_dingtalk_employees de ON ae.source = 'dingtalk' AND ae.hwatt_employee_id IS NOT NULL AND ae.hwatt_employee_id::varchar = de.user_id AND de.is_deleted = FALSE
                     WHERE ae.is_deleted = FALSE";
-        if (departmentId.HasValue)
-            sql += " AND ae.system_employee_id IN (SELECT id FROM sys_employees WHERE department_id = @DepartmentId AND is_deleted = FALSE)";
+        if (departmentIds != null && departmentIds.Length > 0)
+            sql += " AND ae.system_employee_id IN (SELECT id FROM sys_employees WHERE department_id = ANY(@DepartmentIds) AND is_deleted = FALSE)";
+        if (systemEmployeeIds != null && systemEmployeeIds.Length > 0)
+            sql += " AND ae.system_employee_id = ANY(@SystemEmployeeIds)";
         sql += " ORDER BY ae.employee_id";
-        return await conn.QueryAsync<AttendanceEmployee>(sql, new { DepartmentId = departmentId });
+        return await conn.QueryAsync<AttendanceEmployee>(sql, new { DepartmentIds = departmentIds, SystemEmployeeIds = systemEmployeeIds });
     }
 
     public async Task<AttendanceEmployee?> GetEmployeeByIdAsync(long id)

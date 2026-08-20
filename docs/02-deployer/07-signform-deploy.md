@@ -23,7 +23,7 @@
 
 - [ ] 后端服务器可访问 PostgreSQL 数据库
 - [ ] 前端服务器（或代理）已配置
-- [ ] 当前运行版本为 v0.5.2026.0730 或更高
+- [ ] 当前运行版本为 v0.6.2026.0820 或更高
 - [ ] 数据库已运行过 `001`~`053` 迁移脚本
 - [ ] 备份当前数据库（`pg_dump`）
 - [ ] 备份当前前端 dist 目录
@@ -40,23 +40,17 @@ pg_dump -h localhost -U postgres -d eams2026 -F c -f eams2026_backup_$(date +%Y%
 
 ### 3.2 按顺序执行迁移脚本
 
-迁移脚本位于 `src/EAMS2026.Infrastructure/Migrations/`，按编号执行：
+迁移脚本位于 `src/EAMS2026.Infrastructure/Migrations/`，签呈模块已合并为 `004_OaSignForm_Schema.sql`（结构）和 `004_OaSignForm_Data.sql`（权限/模板种子），系统配置在 `001_System_Data.sql`：
 
 ```bash
-# 系统配置表 + 签呈默认值
-psql -h localhost -U postgres -d eams2026 -f 054_SysConfigTables.sql
+# 系统配置表 + 签呈默认值（原 054）
+psql -h localhost -U postgres -d eams2026 -f 001_System_Data.sql
 
-# 签呈权限更新（view、delete）
-psql -h localhost -U postgres -d eams2026 -f 055_SignFormPermissionsUpdate.sql
+# 签呈结构（原 044~058 合并：表/列/函数/附件）
+psql -h localhost -U postgres -d eams2026 -f 004_OaSignForm_Schema.sql
 
-# 签呈编码生成函数（带地区参数）
-psql -h localhost -U postgres -d eams2026 -f 056_SignFormCompanyCodeRegion.sql
-
-# 签呈业务日期列
-psql -h localhost -U postgres -d eams2026 -f 057_AddSignFormDateColumn.sql
-
-# 审批附件表
-psql -h localhost -U postgres -d eams2026 -f 058_AddSignFormAttachment.sql
+# 签呈权限更新 + 模板种子（原 045/051/053/055 合并）
+psql -h localhost -U postgres -d eams2026 -f 004_OaSignForm_Data.sql
 ```
 
 ### 3.3 验证迁移
@@ -104,13 +98,13 @@ SELECT config_key, config_value FROM sys_config WHERE config_key LIKE 'sign_%';
 
 ```bash
 # systemd
-sudo systemctl restart eams2026-api
+sudo systemctl restart eams-api
 
 # 或 IIS
 iisreset
 
 # 或直接进程管理
-pm2 restart eams2026-api
+pm2 restart eams-api
 ```
 
 ### 4.4 验证后端
@@ -251,6 +245,6 @@ DROP FUNCTION IF EXISTS generate_oa_company_code(TEXT, TEXT, TEXT, DATE);
 ## 8. 注意事项
 
 1. **迁移脚本幂等性**：所有迁移脚本使用 `IF NOT EXISTS` / `ON CONFLICT DO NOTHING`，重复执行安全
-2. **签呈编码函数**：`056_SignFormCompanyCodeRegion.sql` 需要先 DROP 旧函数再重建
-3. **增量更新**：已有数据库只需执行 `054`~`058`，无需执行 `044`~`053`
-4. **全新部署**：可直接使用 `044_SignFormSchema_Consolidated.sql` 一次完成建表
+2. **签呈编码函数**：`004_OaSignForm_Schema.sql` 内置的编码函数会先 DROP 旧函数再重建（原 056 逻辑）
+3. **增量更新**：已有数据库只需执行新增的模块合并文件（如 `004_OaSignForm_Schema.sql` / `004_OaSignForm_Data.sql`），无需重复执行旧拆分脚本
+4. **全新部署**：按 `05-database-init.md` 顺序执行全部模块文件即可一次完成建表

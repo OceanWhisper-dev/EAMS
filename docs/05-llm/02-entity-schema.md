@@ -1,6 +1,6 @@
 # 实体 Schema
 
-> 属于：05-llm | 类型：version-locked | 文档版本：v0.5.2026.0730
+> 属于：05-llm | 类型：version-locked | 文档版本：v0.6.2026.0820
 
 ---
 

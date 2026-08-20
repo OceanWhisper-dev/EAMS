@@ -15,7 +15,6 @@ export interface SignFormTemplateDto {
   id: number
   templateCode: string
   templateName: string
-  category: string
   fieldsConfig: string
   layoutConfig: string
   layoutHtml: string | null

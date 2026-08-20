@@ -58,12 +58,11 @@ npm install
 ### 1.3 数据库初始化
 
 ```bash
-# 运行 Seed 数据源脚本（可选，用于报表模块）
-psql -U postgres -d eams2026 -f scripts/seed-datasource.sql
-
-# 如果使用 EF Core 迁移（当前未启用），需手动创建数据库表结构
-# 项目使用 Dapper，表结构需通过 SQL 脚本创建
-# 请参考各实体的字段定义创建对应的 PostgreSQL 表
+# 初始化数据库结构（项目使用 Dapper，无 EF Core 迁移）
+# 按编号顺序执行 src/EAMS2026.Infrastructure/Migrations/ 下的 Schema/Data 脚本，
+# 详见 docs/02-deployer/05-database-init.md
+# 例（数据源种子已含在 003_Erp_Schema.sql 中）：
+psql -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/003_Erp_Schema.sql
 ```
 
 ---
@@ -288,10 +287,15 @@ master          ← 生产分支（只合并，不直接提交）
 
 ### 5.2 版本对比
 
-```bash
-# 使用 apgdiff 对比不同环境的数据库架构差异
-java -jar scripts/apgdiff.jar "host=prod_db ..." "host=local_db ..."
+```powershell
+# 对比开发库与生产库 schema 差异并生成增量 SQL（migra 实现）
+.\scripts\db-diff.ps1 -DiffOnly
+
+# 数据库增量部署（对比发布包与生产库 schema，仅应用差异 DDL）
+.\scripts\deploy-lxc137.ps1 -Incremental
 ```
+
+> 旧的 apgdiff 已停更废弃，详见 `docs/02-deployer/08-schema-diff-tools.md`。
 
 ---
 

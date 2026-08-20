@@ -56,6 +56,8 @@ public class UpdateDataSourceRequest
 /// </summary>
 public class TestDataSourceRequest
 {
+    /// <summary>数据源 Id（可选）；提供时优先使用库中存储的真实连接串测试，避免掩码串无法连接</summary>
+    public long? Id { get; set; }
     [Required(ErrorMessage = "数据库类型不能为空")]
     public string DbType { get; set; } = "postgresql";
     [Required(ErrorMessage = "连接字符串不能为空")]

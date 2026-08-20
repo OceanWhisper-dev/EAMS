@@ -1,8 +1,13 @@
+using EAMS2026.Application.Common;
+using EAMS2026.Application.Common.Interfaces.Erp;
 using EAMS2026.Application.Common.Interfaces.Oa;
+using EAMS2026.Application.Common.Interfaces.System;
 using EAMS2026.Domain.Common;
 using EAMS2026.Domain.DTOs.Oa;
 using EAMS2026.Domain.Entities.Oa;
 using EAMS2026.Domain.Interfaces.Repositories.Oa;
+using EAMS2026.Domain.Interfaces.Repositories.System;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 
 namespace EAMS2026.Application.Services.Oa;
@@ -13,26 +18,47 @@ public class SignFormService : ISignFormService
     private readonly ISignFormTemplateRepository _templateRepo;
     private readonly ISignFormFlowRepository _flowRepo;
     private readonly ISignFormErpLinkRepository _erpLinkRepo;
+    private readonly IUserRepository _userRepository;
+    private readonly IEmployeeRepository _employeeRepository;
+    private readonly IDataPermissionContext _dataPermissionContext;
+    private readonly ISalespersonInfoProvider _salespersonInfoProvider;
+    private readonly ILogger<SignFormService> _logger;
 
     public SignFormService(
         ISignFormRepository formRepo,
         ISignFormTemplateRepository templateRepo,
         ISignFormFlowRepository flowRepo,
-        ISignFormErpLinkRepository erpLinkRepo)
+        ISignFormErpLinkRepository erpLinkRepo,
+        IUserRepository userRepository,
+        IEmployeeRepository employeeRepository,
+        IDataPermissionContext dataPermissionContext,
+        ISalespersonInfoProvider salespersonInfoProvider,
+        ILogger<SignFormService> logger)
     {
         _formRepo = formRepo;
         _templateRepo = templateRepo;
         _flowRepo = flowRepo;
         _erpLinkRepo = erpLinkRepo;
+        _userRepository = userRepository;
+        _employeeRepository = employeeRepository;
+        _dataPermissionContext = dataPermissionContext;
+        _salespersonInfoProvider = salespersonInfoProvider;
+        _logger = logger;
     }
 
-    public async Task<PagedResult<SignFormListItemDto>> QueryListAsync(SignFormListQuery query)
+    public async Task<PagedResult<SignFormListItemDto>> QueryListAsync(SignFormListQuery query, long? userId = null)
     {
+        // 数据权限（Q6/Q10 决策，现改为管理员可配置，走 DataPermissionContext）：
+        // - 签呈模块（signform）按角色×模块配置范围；目标（部门/员工/销售员）映射为 attender 姓名集合过滤
+        string[]? attenderNames = null;
+        if (userId.HasValue)
+            attenderNames = await ResolveAttenderNamesAsync(userId.Value);
+
         var result = await _formRepo.QueryAsync(
             query.Status, query.TemplateCode, query.ProposerId,
             query.Keyword, query.DateFrom, query.DateTo,
             query.Attender, query.Receiver, query.CustomerInfo, query.ReasonType, query.FormNo, query.Region,
-            query.Page, query.PageSize);
+            query.Page, query.PageSize, attenderExact: null, attenderNames);
 
         var templateCache = new Dictionary<string, string>();
         var items = new List<SignFormListItemDto>();
@@ -61,6 +87,49 @@ public class SignFormService : ISignFormService
             });
         }
         return new PagedResult<SignFormListItemDto>(items, result.Total, result.Page, result.PageSize);
+    }
+
+    /// <summary>
+    /// 解析签呈数据权限（管理员可配置，走 DataPermissionContext，模块标识 signform）：
+    /// 将解析出的目标（部门/员工/销售员）映射为 attender 姓名集合；ALL 或无可视目标时返回 null（不过滤）。
+    /// </summary>
+    private async Task<string[]?> ResolveAttenderNamesAsync(long userId)
+    {
+        var result = await _dataPermissionContext.ResolveAsync(userId, "signform");
+        if (result.IsAll)
+            return null;
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
+
+        // 部门目标 → 该部门员工姓名
+        if (result.DepartmentIds is { Count: > 0 })
+        {
+            foreach (var deptId in result.DepartmentIds)
+            {
+                var emps = await _employeeRepository.GetByDepartmentIdAsync(deptId);
+                foreach (var emp in emps)
+                    if (!string.IsNullOrWhiteSpace(emp.Name)) names.Add(emp.Name);
+            }
+        }
+
+        // 员工目标（SELF 时 EmployeeIds 含本人）→ 员工姓名
+        if (result.EmployeeIds is { Count: > 0 })
+        {
+            var all = await _employeeRepository.GetAllAsync();
+            var empsById = all.Where(e => result.EmployeeIds.Contains(e.Id)).ToList();
+            foreach (var emp in empsById)
+                if (!string.IsNullOrWhiteSpace(emp.Name)) names.Add(emp.Name);
+        }
+
+        // 销售员目标 → 销售员姓名（与 attender 存储语义一致：经办人姓名）
+        if (result.SalespersonCodes is { Count: > 0 })
+        {
+            var nameMap = await _salespersonInfoProvider.GetSalespersonNamesByCodesAsync(result.SalespersonCodes);
+            foreach (var name in nameMap.Values)
+                if (!string.IsNullOrWhiteSpace(name)) names.Add(name);
+        }
+
+        return names.Count > 0 ? names.ToArray() : null;
     }
 
     public async Task<SignFormDetailDto?> GetDetailAsync(long id)
@@ -98,16 +167,20 @@ public class SignFormService : ISignFormService
                     && dt.ValueKind == JsonValueKind.String)
                     dateStr = dt.GetString() ?? "";
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "[CreateAsync] 解析签呈 contentData 失败，region/date 使用默认值");
+            }
         }
         var companyCode = await _formRepo.GenerateCompanyCodeAsync(attender, request.CustomerInfo ?? "", region, dateStr);
 
         var entity = new SignForm
         {
             FormNo = formNo, TemplateCode = request.TemplateCode, Title = request.Title,
-            ContentData = request.ContentData, ProposerId = request.ProposerId > 0 ? request.ProposerId : userId,
+            ContentData = SanitizeContentData(request.ContentData) ?? "",  // 存储型 XSS 防护：入库前净化富文本字段
+            ProposerId = request.ProposerId > 0 ? request.ProposerId : userId,
             ProposerName = string.IsNullOrEmpty(request.ProposerName) ? userName : request.ProposerName,
-            CompanyCode = companyCode, Receiver = request.Receiver, Attender = request.Attender,
+            CompanyCode = companyCode, Receiver = request.Receiver, Attender = attender,
             CcList = request.CcList, BrandContinuation = request.BrandContinuation,
             PriceContinuation = request.PriceContinuation, LimitOrderNo = request.LimitOrderNo,
             ShippingAddress = request.ShippingAddress, FreightPayer = request.FreightPayer,
@@ -125,7 +198,11 @@ public class SignFormService : ISignFormService
         var form = await _formRepo.GetByIdAsync(id);
         if (form == null) return (false, "签呈不存在");
         if (form.Status != "Draft") return (false, "仅草稿状态的签呈可编辑");
-        form.Title = request.Title; form.ContentData = request.ContentData;
+        // 水平越权防护：仅创建人本人可编辑草稿
+        if (form.CreatedBy != userId && !await IsAdminAsync(userId))
+            return (false, "仅创建人本人可编辑该签呈");
+        form.Title = request.Title;
+        form.ContentData = SanitizeContentData(request.ContentData) ?? "";  // 存储型 XSS 防护：入库前净化富文本字段
         form.CompanyCode = request.CompanyCode; form.Receiver = request.Receiver;
         form.Attender = request.Attender; form.CcList = request.CcList;
         form.BrandContinuation = request.BrandContinuation; form.PriceContinuation = request.PriceContinuation;
@@ -145,7 +222,10 @@ public class SignFormService : ISignFormService
                     if (DateOnly.TryParse(ds, out var pd)) formDate = pd;
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "[UpdateAsync] 解析签呈 contentData 日期失败，FormDate 置空");
+            }
         }
         form.FormDate = formDate;
         form.UpdatedBy = userId; form.UpdatedAt = DateTime.UtcNow;
@@ -153,13 +233,81 @@ public class SignFormService : ISignFormService
         return (true, "签呈更新成功");
     }
 
-    public async Task<(bool Success, string Message)> DeleteAsync(long id)
+    /// <summary>
+    /// 存储型 XSS 防护：净化 contentData 中的富文本字段（reasonDesc 等），
+    /// 白名单允许常用排版标签、剥离 on* 事件属性与 javascript: 协议。
+    /// 仅净化 JSON 中的字符串值；非 JSON 原样返回。
+    /// </summary>
+    private static string? SanitizeContentData(string? contentData)
+    {
+        if (string.IsNullOrEmpty(contentData)) return contentData;
+        try
+        {
+            var node = global::System.Text.Json.Nodes.JsonNode.Parse(contentData);
+            if (node == null) return contentData;
+            SanitizeNode(node);
+            return node.ToJsonString();
+        }
+        catch
+        {
+            // JSON 结构损坏时保持原样（由现有解析日志兜底），不阻断业务
+            return contentData;
+        }
+    }
+
+    // 参数 JsonNode?：JsonObject/JsonArray 元素与递归值可能为 null，方法体用 `node is ...` 匹配对 null 安全
+    private static void SanitizeNode(global::System.Text.Json.Nodes.JsonNode? node)
+    {
+        if (node is global::System.Text.Json.Nodes.JsonObject obj)
+        {
+            foreach (var kv in obj.ToList())
+            {
+                var val = kv.Value;
+                if (val is global::System.Text.Json.Nodes.JsonValue v &&
+                    v.TryGetValue<string>(out var str) &&
+                    (kv.Key.Equals("reasonDesc", StringComparison.OrdinalIgnoreCase) ||
+                     kv.Key.Equals("brandDiff", StringComparison.OrdinalIgnoreCase) ||
+                     kv.Key.Equals("priceDiff", StringComparison.OrdinalIgnoreCase)))
+                {
+                    // 富文本字段（渲染走 v-html）在写入前净化
+                    obj[kv.Key] = HtmlSanitizer.Sanitize(str);
+                }
+                else
+                {
+                    SanitizeNode(val);
+                }
+            }
+        }
+        else if (node is global::System.Text.Json.Nodes.JsonArray arr)
+        {
+            foreach (var item in arr) SanitizeNode(item);
+        }
+    }
+
+    public async Task<(bool Success, string Message)> DeleteAsync(long id, long userId)
     {
         var form = await _formRepo.GetByIdAsync(id);
         if (form == null) return (false, "签呈不存在");
         if (form.Status != "Draft") return (false, "仅草稿状态的签呈可删除");
+        // 水平越权防护：仅创建人本人或超级管理员可删除（管理员重置/清理用）
+        if (form.CreatedBy != userId && !await IsAdminAsync(userId))
+            return (false, "仅创建人本人可删除该签呈");
         await _formRepo.SoftDeleteAsync(id);
         return (true, "签呈已删除");
+    }
+
+    /// <summary>是否超级管理员（role_id = 1，与 ReportService.EnsureAdminAsync 一致）</summary>
+    private async Task<bool> IsAdminAsync(long userId)
+    {
+        try
+        {
+            var roles = await _userRepository.GetUserRolesAsync(userId);
+            return roles?.Any(r => r.Id == 1) == true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     // ===== 审批流程 =====
@@ -169,6 +317,9 @@ public class SignFormService : ISignFormService
         var form = await _formRepo.GetByIdAsync(id);
         if (form == null) return (false, "签呈不存在");
         if (form.Status != "Draft") return (false, "仅草稿状态的签呈可提交审批");
+        // 水平越权防护：仅创建人本人可提交
+        if (form.CreatedBy != userId && !await IsAdminAsync(userId))
+            return (false, "仅创建人本人可提交该签呈");
         form.Status = "Pending"; form.UpdatedBy = userId; form.UpdatedAt = DateTime.UtcNow;
         await _formRepo.UpdateAsync(form);
         await _flowRepo.AddAsync(new SignFormFlow { SignFormId = id, UserId = userId, UserName = userName, RoleType = "proposer", Action = "submit", OperatedAt = DateTime.UtcNow });
@@ -204,6 +355,9 @@ public class SignFormService : ISignFormService
         var form = await _formRepo.GetByIdAsync(id);
         if (form == null) return (false, "签呈不存在");
         if (form.Status != "Pending") return (false, "仅待审批状态的签呈可撤回");
+        // 水平越权防护：仅创建人本人可撤回
+        if (form.CreatedBy != userId && !await IsAdminAsync(userId))
+            return (false, "仅创建人本人可撤回该签呈");
         form.Status = "Draft"; form.UpdatedBy = userId; form.UpdatedAt = DateTime.UtcNow;
         await _formRepo.UpdateAsync(form);
         await _flowRepo.AddAsync(new SignFormFlow { SignFormId = id, UserId = userId, UserName = userName, RoleType = "proposer", Action = "withdraw", OperatedAt = DateTime.UtcNow });
@@ -214,6 +368,10 @@ public class SignFormService : ISignFormService
     {
         var form = await _formRepo.GetByIdAsync(id);
         if (form == null) return (false, "签呈不存在");
+        // 状态机加固：仅待审批（Pending）状态的签呈可录入纸质审批结果，防止 Draft/Rejected 绕过审批流
+        if (form.Status != "Pending") return (false, "仅待审批状态的签呈可录入纸质审批结果");
+        // 权限防护：纸质结果录入应由审批操作人（本处统一视为审批人）执行；此处校验归属或管理员不适用，
+        // 审批操作本就面向他人单据，保留原语义——仅加固状态机，防止任意状态直接置 Approved。
         form.Status = "Approved"; form.ApprovedBy = request.Signatory ?? userName; form.ApprovedAt = DateTime.UtcNow;
         form.UpdatedBy = userId; form.UpdatedAt = DateTime.UtcNow;
         await _formRepo.UpdateAsync(form);
@@ -221,11 +379,11 @@ public class SignFormService : ISignFormService
         return (true, "纸质审批结果已录入");
     }
 
-    private static SignFormDetailDto MapToDetailDto(SignForm form, string templateTemplateName,
+    private static SignFormDetailDto MapToDetailDto(SignForm form, string templateName,
         List<SignFormFlow> flows, List<SignFormErpLink> erpLinks) => new()
     {
         Id = form.Id, FormNo = form.FormNo, TemplateCode = form.TemplateCode,
-        TemplateName = templateTemplateName, Title = form.Title, ContentData = form.ContentData,
+        TemplateName = templateName, Title = form.Title, ContentData = form.ContentData,
         ProposerId = form.ProposerId, ProposerName = form.ProposerName, CompanyCode = form.CompanyCode,
         Receiver = form.Receiver, Attender = form.Attender, CcList = form.CcList,
         BrandContinuation = form.BrandContinuation, PriceContinuation = form.PriceContinuation,
@@ -237,7 +395,7 @@ public class SignFormService : ISignFormService
         ErpLinks = erpLinks.Select(e => new SignFormErpLinkDto { Id = e.Id, LinkType = e.LinkType, ErpTable = e.ErpTable, ErpField = e.ErpField, ErpKey = e.ErpKey, ErpCode = e.ErpCode, Action = e.Action, SyncStatus = e.SyncStatus, SyncResult = e.SyncResult, SyncAt = e.SyncAt }).ToList()
     };
 
-    private static string ParseCustomerRegion(string contentData)
+    private string ParseCustomerRegion(string contentData)
     {
         if (string.IsNullOrEmpty(contentData) || contentData == "{}") return "外地";
         try
@@ -258,11 +416,14 @@ public class SignFormService : ISignFormService
                 if (info.Contains("济南")) return "本地";
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[ParseCustomerRegion] 解析签呈客户地区失败");
+        }
         return "外地";
     }
 
-    private static string ParseReasonType(string contentData)
+    private string ParseReasonType(string contentData)
     {
         if (string.IsNullOrEmpty(contentData) || contentData == "{}") return "";
         try
@@ -271,7 +432,10 @@ public class SignFormService : ISignFormService
             if (doc.RootElement.TryGetProperty("reasonType", out var rt) && rt.ValueKind == JsonValueKind.String)
                 return rt.GetString() ?? "";
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[ParseReasonType] 解析签呈 reasonType 失败");
+        }
         return "";
     }
 }

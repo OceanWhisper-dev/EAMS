@@ -9,7 +9,8 @@ namespace EAMS2026.Api.Controllers.Erp;
 [Authorize(Policy = "erp-report")]
 [ApiController]
 [Produces("application/json")]
-[Route("api/reports")]
+// R1 修复：路由补 erp 前缀，与其它 ERP 控制器（api/erp/...）风格统一
+[Route("api/erp/reports")]
 public class ReportController : BaseController
 {
     private readonly IReportService _reportService;
@@ -63,10 +64,13 @@ public class ReportController : BaseController
         return Success(data);
     }
 
-    /// <summary>获取报表详情（含字段/过滤/排序/图表配置）</summary>
+    /// <summary>获取报表详情（含字段/过滤/排序/图表配置）—— 需报表 view 权限（IDOR 修复）</summary>
     [HttpGet("{id}")]
     public async Task<IActionResult> GetReportDetail(long id)
     {
+        // IDOR 修复：详情含完整 SQL/过滤配置，须有报表 view 权限才可读（复用现有报表权限管理表）
+        if (!await _reportService.CheckPermissionAsync(id, GetUserId(), "view"))
+            return Fail("无权限查看该报表");
         var data = await _reportService.GetReportDetailAsync(id);
         return data != null ? Success(data) : Fail("报表不存在");
     }
@@ -88,18 +92,24 @@ public class ReportController : BaseController
         return ok ? Success(null, msg) : Fail(msg);
     }
 
-    /// <summary>删除报表</summary>
+    /// <summary>删除报表 —— 需报表 manage 权限（IDOR 修复）</summary>
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteReport(long id)
     {
+        // IDOR 修复：仅报表 manage 授权用户可删除（复用现有报表权限管理表）
+        if (!await _reportService.CheckPermissionAsync(id, GetUserId(), "manage"))
+            return Fail("无权限删除该报表");
         var (ok, msg) = await _reportService.DeleteReportAsync(id);
         return ok ? Success(null, msg) : Fail(msg);
     }
 
-    /// <summary>更新报表状态</summary>
+    /// <summary>更新报表状态 —— 需报表 manage 权限（IDOR 修复）</summary>
     [HttpPatch("{id}/status")]
     public async Task<IActionResult> UpdateStatus(long id, [FromBody] UpdateStatusRequest request)
     {
+        // IDOR 修复：发布/下架状态变更影响可见性，仅 manage 授权用户可操作
+        if (!await _reportService.CheckPermissionAsync(id, GetUserId(), "manage"))
+            return Fail("无权限修改该报表状态");
         var (ok, msg) = await _reportService.UpdateReportStatusAsync(id, request.Status);
         return ok ? Success(null, msg) : Fail(msg);
     }
@@ -131,7 +141,7 @@ public class ReportController : BaseController
     {
         try
         {
-            var result = await _reportService.PreviewReportAsync(request);
+            var result = await _reportService.PreviewReportAsync(request, GetUserId());
             return Success(result);
         }
         catch (UnauthorizedAccessException ex)
@@ -240,7 +250,7 @@ public class ReportController : BaseController
     [HttpPost("datasources/test")]
     public async Task<IActionResult> TestDataSource([FromBody] TestDataSourceRequest request)
     {
-        var (ok, msg) = await _reportService.TestConnectionAsync(request.DbType, request.ConnectionString);
+        var (ok, msg) = await _reportService.TestConnectionAsync(request.DbType, request.ConnectionString, request.Id);
         return ok ? Success(null, msg) : Fail(msg);
     }
 

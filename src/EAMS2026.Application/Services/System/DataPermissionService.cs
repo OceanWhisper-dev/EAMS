@@ -33,13 +33,26 @@ public class DataPermissionService : IDataPermissionService
         return await _dataPermissionRepository.GetByModuleAsync(module);
     }
 
-    public async Task<bool> SaveRuleAsync(long roleId, string module, DataScope dataScope, long operatorId)
+    public async Task<IEnumerable<DataPermissionRule>> GetAllRulesAsync()
     {
+        return await _dataPermissionRepository.GetAllAsync();
+    }
+
+    public async Task<bool> SaveRuleAsync(long roleId, string module, DataScope dataScope, long operatorId,
+        string? targetType = null, List<string>? targetIds = null, long? departmentId = null)
+    {
+        // CUSTOM 档必须携带目标信息，其余档清空目标字段
+        if (dataScope == DataScope.CUSTOM && (string.IsNullOrWhiteSpace(targetType) || targetIds == null || targetIds.Count == 0))
+            throw new ArgumentException("自定义数据范围必须指定目标类型与目标清单");
+
         var rule = new DataPermissionRule
         {
             RoleId = roleId,
             Module = module,
+            DepartmentId = departmentId,
             DataScope = dataScope,
+            TargetType = dataScope == DataScope.CUSTOM ? targetType : null,
+            TargetIds = dataScope == DataScope.CUSTOM ? targetIds?.ToArray() : null,
             CreatedBy = operatorId,
             UpdatedBy = operatorId
         };
@@ -60,9 +73,10 @@ public class DataPermissionService : IDataPermissionService
         return result;
     }
 
-    public async Task<bool> DeleteRuleAsync(long roleId, string module, long operatorId)
+    public async Task<bool> DeleteRuleAsync(long id, long operatorId)
     {
-        var result = await _dataPermissionRepository.DeleteAsync(roleId, module);
+        // P2-DP：按规则行 id 精确删除（不再按 roleId+module 连带删除全局/部门全部规则）
+        var result = await _dataPermissionRepository.DeleteAsync(id);
 
         if (result)
         {
@@ -72,7 +86,7 @@ public class DataPermissionService : IDataPermissionService
                 OperationType = "Delete",
                 Module = "DataPermission",
                 EntityType = "DataPermissionRule",
-                Description = $"删除数据权限规则: 角色{roleId}, 模块{module}"
+                Description = $"删除数据权限规则: id={id}"
             });
         }
 

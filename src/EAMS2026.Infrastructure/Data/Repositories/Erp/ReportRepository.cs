@@ -146,10 +146,23 @@ public class ReportRepository : IReportRepository
                 new { UserId = userId.Value });
             var manageSet = new HashSet<long>(managedIds);
 
+            // Q-062 修复：操作按钮（编辑/权限/删除）应跟随功能权限码而非仅报表级 manage 记录。
+            // 曾因 CanManage 仅看 erp_rpt_permission.manage（全局从未分配，管理数为 0），
+            // 导致分配了 erp-report 全部权限码的用户（如 062）仍看不到操作按钮。
+            // 判断：用户任一角色是否分配了 erp-report:edit 功能权限码（与前端"新增"按钮用 create 权限码对齐）。
+            var hasEditPerm = await conn.ExecuteScalarAsync<bool>(
+                @"SELECT EXISTS (
+                    SELECT 1 FROM sys_role_permissions rp
+                    JOIN sys_permissions p ON p.id = rp.permission_id
+                    JOIN sys_user_roles ur ON ur.role_id = rp.role_id
+                    WHERE ur.user_id = @UserId AND p.code = 'erp-report:edit' AND p.is_deleted = FALSE
+                  )",
+                new { UserId = userId.Value });
+
             foreach (var r in reports)
             {
                 r.IsBookmarked = bmSet.Contains(r.Id);
-                r.CanManage = isAdmin || manageSet.Contains(r.Id);
+                r.CanManage = isAdmin || hasEditPerm || manageSet.Contains(r.Id);
             }
         }
 
@@ -158,9 +171,8 @@ public class ReportRepository : IReportRepository
 
     public async Task<ReportDetailDto?> GetReportDetailAsync(long id)
     {
+        // 纯只读查询，无需开启事务
         using var conn = _connectionFactory.CreateConnection();
-        conn.Open();
-        using var tx = conn.BeginTransaction();
 
         var report = await conn.QueryFirstOrDefaultAsync<ReportDetailDto>(
             @"SELECT r.id, r.name, r.title, r.description, r.category_id AS CategoryId, c.name AS CategoryName,
@@ -169,7 +181,7 @@ public class ReportRepository : IReportRepository
                      r.created_at AS CreatedAt, r.updated_at AS UpdatedAt
               FROM erp_rpt_report r
               LEFT JOIN erp_rpt_category c ON r.category_id = c.id
-              WHERE r.id = @Id AND r.is_deleted = FALSE", new { Id = id }, tx);
+              WHERE r.id = @Id AND r.is_deleted = FALSE", new { Id = id });
         if (report == null) return null;
 
         report.Fields = (await conn.QueryAsync<ReportFieldDto>(
@@ -178,25 +190,33 @@ public class ReportRepository : IReportRepository
                      is_display AS IsDisplay, is_sortable AS IsSortable, is_filterable AS IsFilterable,
                      is_groupable AS IsGroupable, is_summary AS IsSummary, summary_type AS SummaryType,
                      format_pattern AS FormatPattern
-              FROM erp_rpt_field WHERE report_id = @Id AND is_deleted = FALSE ORDER BY sort_order", new { Id = id }, tx)).ToList();
+              FROM erp_rpt_field WHERE report_id = @Id AND is_deleted = FALSE ORDER BY sort_order", new { Id = id })).ToList();
 
         report.Filters = (await conn.QueryAsync<ReportFilterDto>(
             @"SELECT id, report_id AS ReportId, field_name AS FieldName, label,
                      operator, default_value AS DefaultValue, control_type AS ControlType,
                      options_query AS OptionsQuery, sort_order AS SortOrder, is_required AS IsRequired
-              FROM erp_rpt_filter WHERE report_id = @Id AND is_deleted = FALSE ORDER BY sort_order", new { Id = id }, tx)).ToList();
+              FROM erp_rpt_filter WHERE report_id = @Id AND is_deleted = FALSE ORDER BY sort_order", new { Id = id })).ToList();
 
         report.Sorts = (await conn.QueryAsync<ReportSortDto>(
             @"SELECT id, field_name AS FieldName, direction, sort_order AS SortOrder
-              FROM erp_rpt_sort WHERE report_id = @Id ORDER BY sort_order", new { Id = id }, tx)).ToList();
+              FROM erp_rpt_sort WHERE report_id = @Id ORDER BY sort_order", new { Id = id })).ToList();
 
         report.Charts = (await conn.QueryAsync<ReportChartDto>(
             @"SELECT id, chart_type AS ChartType, title, x_field AS XField, y_fields AS YFields,
                      group_field AS GroupField, options, sort_order AS SortOrder
-              FROM erp_rpt_chart WHERE report_id = @Id AND is_deleted = FALSE ORDER BY sort_order", new { Id = id }, tx)).ToList();
+              FROM erp_rpt_chart WHERE report_id = @Id AND is_deleted = FALSE ORDER BY sort_order", new { Id = id })).ToList();
 
-        tx.Commit();
         return report;
+    }
+
+    public async Task<List<string>> GetProcReportQueryTextsAsync()
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        var texts = await conn.QueryAsync<string>(
+            @"SELECT DISTINCT query_text FROM erp_rpt_report
+              WHERE query_type = 'proc' AND is_deleted = FALSE");
+        return texts.ToList();
     }
 
     public async Task<long> AddReportAsync(ReportDetailDto report, long operatorId)
@@ -442,6 +462,26 @@ public class ReportRepository : IReportRepository
         {
             _logger.LogInformation("[Permission] reportId={ReportId}, userId={UserId}, accessType={AccessType} → 超级管理员，自动授权", reportId, userId, accessType);
             return true;
+        }
+
+        // Q-062 修复：manage 权限同时认可功能权限码 erp-report:edit
+        // （与列表 GetReportsAsync 的 CanManage 逻辑保持一致——曾因仅看 erp_rpt_permission.manage 记录，
+        //   分配了报表管理权限码的用户（如 062）在详情页也看不到编辑按钮）
+        if (accessType == "manage")
+        {
+            var hasEditPerm = await conn.ExecuteScalarAsync<bool>(
+                @"SELECT EXISTS (
+                    SELECT 1 FROM sys_role_permissions rp
+                    JOIN sys_permissions p ON p.id = rp.permission_id
+                    JOIN sys_user_roles ur ON ur.role_id = rp.role_id
+                    WHERE ur.user_id = @UserId AND p.code = 'erp-report:edit' AND p.is_deleted = FALSE
+                  )",
+                new { UserId = userId });
+            if (hasEditPerm)
+            {
+                _logger.LogInformation("[Permission] reportId={ReportId}, userId={UserId}, accessType=manage → 命中 erp-report:edit 权限码，授权", reportId, userId);
+                return true;
+            }
         }
 
         // 检查是否有匹配的权限记录
@@ -729,8 +769,8 @@ public class ReportRepository : IReportRepository
                      s.target_type AS TargetType, s.target_id AS TargetId,
                      COALESCE(
                        CASE s.target_type
-                         WHEN 'user' THEN (SELECT e.name FROM sys_users u LEFT JOIN sys_employees e ON u.employee_id = e.id WHERE u.id = s.target_id)
-                         WHEN 'role' THEN (SELECT name FROM sys_roles WHERE id = s.target_id)
+                         WHEN 'user' THEN (SELECT e.name FROM sys_users u LEFT JOIN sys_employees e ON u.employee_id = e.id WHERE u.id = s.target_id AND u.is_deleted = FALSE)
+                         WHEN 'role' THEN (SELECT name FROM sys_roles WHERE id = s.target_id AND is_deleted = FALSE)
                        END, '未知'
                      ) AS TargetName,
                      s.created_at AS CreatedAt
@@ -940,8 +980,8 @@ public class ReportRepository : IReportRepository
                      s.target_type AS TargetType, s.target_id AS TargetId,
                      COALESCE(
                        CASE s.target_type
-                         WHEN 'user' THEN (SELECT e.name FROM sys_users u LEFT JOIN sys_employees e ON u.employee_id = e.id WHERE u.id = s.target_id)
-                         WHEN 'role' THEN (SELECT name FROM sys_roles WHERE id = s.target_id)
+                         WHEN 'user' THEN (SELECT e.name FROM sys_users u LEFT JOIN sys_employees e ON u.employee_id = e.id WHERE u.id = s.target_id AND u.is_deleted = FALSE)
+                         WHEN 'role' THEN (SELECT name FROM sys_roles WHERE id = s.target_id AND is_deleted = FALSE)
                        END, '未知'
                      ) AS TargetName,
                      s.created_at AS CreatedAt

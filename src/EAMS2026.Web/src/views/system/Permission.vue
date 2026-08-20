@@ -14,6 +14,12 @@
       <el-table :data="treeData" row-key="id" default-expand-all border :tree-props="{ children: 'children' }" v-loading="loading">
         <el-table-column prop="name" label="权限名称" min-width="180" />
         <el-table-column prop="code" label="权限编码" width="150" />
+        <el-table-column prop="icon" label="图标" width="80" align="center">
+          <template #default="{ row }">
+            <el-icon v-if="row.type === 'menu' && iconOf(row.icon)"><component :is="iconOf(row.icon)" /></el-icon>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="type" label="类型" width="100">
           <template #default="{ row }">
             <el-tag>{{ row.type === 'menu' ? '菜单' : row.type === 'button' ? '按钮' : '接口' }}</el-tag>
@@ -44,6 +50,14 @@
             <el-option label="接口" value="api" />
           </el-select>
         </el-form-item>
+        <el-form-item label="图标" prop="icon">
+          <el-select v-model="form.icon" placeholder="请选择图标（仅菜单使用）" clearable filterable>
+            <el-option v-for="name in iconNames" :key="name" :label="name" :value="name">
+              <el-icon style="vertical-align: middle; margin-right: 8px"><component :is="iconOf(name)" /></el-icon>
+              <span>{{ name }}</span>
+            </el-option>
+          </el-select>
+        </el-form-item>
         <el-form-item label="上级权限" prop="parentId">
           <el-tree-select v-model="form.parentId" :data="treeData" :props="{ label: 'name', value: 'id' }" placeholder="请选择上级权限" clearable check-strictly />
         </el-form-item>
@@ -66,18 +80,20 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
-import { permissionApi, importExportApi, downloadBlob } from '@/api/system'
+import { permissionApi, importExportApi, downloadBlob, type PermissionData } from '@/api/system'
 import { openPrintWindow, flattenTree } from '@/utils/print'
+import { iconOf, iconNames } from '@/utils/menuIcons'
 
 const loading = ref(false)
 const submitting = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
-const treeData = ref<any[]>([])
+// Q2-any 收敛：树数据/表单使用已有接口类型
+const treeData = ref<PermissionData[]>([])
 const formRef = ref<FormInstance>()
 
-const initForm = () => ({ id: 0, name: '', code: '', type: 'menu', parentId: null, path: '', sortOrder: 0 })
-const form = ref<any>(initForm())
+const initForm = () => ({ id: 0, name: '', code: '', type: 'menu', parentId: null, path: '', icon: '', sortOrder: 0 })
+const form = ref(initForm())
 const rules: FormRules = {
   name: [{ required: true, message: '请输入权限名称' }],
   code: [{ required: true, message: '请输入权限编码' }]

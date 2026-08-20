@@ -202,6 +202,26 @@ server {
         proxy_read_timeout 86400s;
     }
 
+    # GPO-反代 修复：政采订单静态站（/gpo、/sdzc）反代到 EAMS API 的 GovtPortalController。
+    # 原 deploy-lxc132.ps1 生成的 Nginx 配置缺失这两段，导致部署前端后 /gpo 返回 404
+    # （此前依赖 deploy-sdzc.ps1 -ConfigureNginx 单独生成 sdzc-gpo.conf，易被覆盖遗漏）。
+    location /gpo/ {
+        proxy_pass http://eams_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host `$host;
+        proxy_set_header X-Real-IP `$remote_addr;
+        proxy_set_header X-Forwarded-For `$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto `$scheme;
+    }
+    location /sdzc/ {
+        proxy_pass http://eams_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host `$host;
+        proxy_set_header X-Real-IP `$remote_addr;
+        proxy_set_header X-Forwarded-For `$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto `$scheme;
+    }
+
     location / {
         try_files `$uri `$uri/ /index.html;
     }

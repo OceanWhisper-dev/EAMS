@@ -157,6 +157,7 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { vouchModifyApi } from '@/api/erp'
 import { reportApi } from '@/api/report'
+import { useSalespersonScope } from '@/composables/useSalespersonScope'
 import type { OrderDto, VouchQueryParam, PagedResult, CustomerRef } from '@/api/erp'
 
 /** 后端统一响应格式 { success, data } */
@@ -165,6 +166,9 @@ interface ApiResponse<T> {
   data: T
   message?: string
 }
+
+// C1 修复：统一使用 useSalespersonScope 组合式函数（原此处内联复制实现）
+const { salespersonList, currentSalesperson, isRestrictedSalesperson, filteredSalespersonList } = useSalespersonScope()
 
 const loading = ref(false)
 const modifying = ref(false)
@@ -178,20 +182,6 @@ const query = ref<VouchQueryParam>({
   page: 1, pageSize: 20
 })
 const queryDateRange = ref<[string, string] | null>(null)
-
-// 业务员下拉
-const salespersonList = ref<{ code: string; name: string }[]>([])
-const currentSalesperson = ref<{ isSalesperson: boolean; salespersonCode?: string; type?: string }>({ isSalesperson: false })
-const isRestrictedSalesperson = computed(() => {
-  if (!currentSalesperson.value?.isSalesperson) return false
-  return currentSalesperson.value.type !== 'supervisor'
-})
-const filteredSalespersonList = computed(() => {
-  if (isRestrictedSalesperson.value) {
-    return salespersonList.value.filter(sp => sp.code === currentSalesperson.value?.salespersonCode)
-  }
-  return salespersonList.value
-})
 
 const orders = ref<OrderDto[]>([])
 const total = ref(0)
@@ -211,7 +201,7 @@ async function handleQuery() {
       vouchDateFrom: queryDateRange.value?.[0],
       vouchDateTo: queryDateRange.value?.[1]
     }
-    const res = await vouchModifyApi.queryOrders(params) as unknown as ApiResponse<PagedResult<OrderDto>>
+    const res = await vouchModifyApi.queryOrders(params)
     orders.value = res.data?.items || []
     total.value = res.data?.total || 0
   } finally {
@@ -240,7 +230,7 @@ async function validateCustomer() {
   }
   validating.value = true
   try {
-    const res = await vouchModifyApi.getCustomerRef(modifyForm.value.newCusCode) as unknown as ApiResponse<CustomerRef>
+    const res = await vouchModifyApi.getCustomerRef(modifyForm.value.newCusCode)
     modifyForm.value.newCusName = res.data?.cusName ?? ''
     ElMessage.success(`验证通过: ${res.data?.cusName ?? ''}`)
   } catch {
@@ -256,7 +246,7 @@ async function submitModify() {
   // 检查订单是否有已审核的发货单
   modifying.value = true
   try {
-    const checkRes = await vouchModifyApi.hasVerifiedDispatches(currentOrder.value.soid) as unknown as ApiResponse<{ hasVerified: boolean }>
+    const checkRes = await vouchModifyApi.hasVerifiedDispatches(currentOrder.value.soid)
     if (checkRes.data?.hasVerified) {
       await ElMessageBox.alert(
         '该销售订单有关联的已审核发货单，无法修改客户信息！',
@@ -294,12 +284,13 @@ onMounted(async () => {
       vouchModifyApi.getSalespersons(),
       reportApi.getCurrentSalesperson()
     ])
-    salespersonList.value = (spRes as unknown as ApiResponse<{ code: string; name: string }[]>).data || []
+    salespersonList.value = spRes.data || []
     // 注意：必须取 curRes.data（拦截器返回 { success, data, message } 包装），
     // 不能把 curRes 整体断言成业务对象，否则 isSalesperson 取到 undefined，受限业务员逻辑失效（曾因此修复）
     currentSalesperson.value = curRes.data ?? { isSalesperson: false }
-    if (currentSalesperson.value.isSalesperson && currentSalesperson.value.type !== 'supervisor') {
-      query.value.cusPPerson = currentSalesperson.value.salespersonCode || ''
+    // C1 兼容：currentSalesperson 类型为 SalespersonInfo | null，用可选链访问
+    if (currentSalesperson.value?.isSalesperson && currentSalesperson.value?.type !== 'supervisor') {
+      query.value.cusPPerson = currentSalesperson.value?.salespersonCode || ''
     }
   } catch {
     // 加载失败不影响主功能

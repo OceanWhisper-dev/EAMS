@@ -26,12 +26,24 @@ public class MessageService : IMessageService
     public async Task<(IEnumerable<Message> Messages, int Total)> GetSentAsync(long userId, int page = 1, int pageSize = 20)
     {
         var messages = await _messageRepository.GetSentAsync(userId, page, pageSize);
-        return (messages, 0);
+        var total = await _messageRepository.GetSentCountAsync(userId);
+        return (messages, total);
     }
 
-    public async Task<Message?> GetByIdAsync(long id)
+    public async Task<int> GetReceivedCountAsync(long userId)
     {
-        return await _messageRepository.GetByIdAsync(id);
+        return await _messageRepository.GetReceivedCountAsync(userId);
+    }
+
+    public async Task<int> GetSentCountAsync(long userId)
+    {
+        return await _messageRepository.GetSentCountAsync(userId);
+    }
+
+    public async Task<Message?> GetByIdAsync(long id, long userId)
+    {
+        // S-IDOR 修复：仅接收者/发送者可读取，防水平越权
+        return await _messageRepository.GetByIdForUserAsync(id, userId);
     }
 
     public async Task<int> GetUnreadCountAsync(long userId)
@@ -39,9 +51,10 @@ public class MessageService : IMessageService
         return await _messageRepository.GetUnreadCountAsync(userId);
     }
 
-    public async Task<IEnumerable<Message>> GetConversationAsync(long messageId)
+    public async Task<IEnumerable<Message>> GetConversationAsync(long messageId, long userId)
     {
-        return await _messageRepository.GetConversationAsync(messageId);
+        // S-IDOR 修复：会话仅当前用户参与的消息可见
+        return await _messageRepository.GetConversationAsync(messageId, userId);
     }
 
     public async Task<(bool Success, string Message)> SendAsync(Message message, long userId)
@@ -64,7 +77,9 @@ public class MessageService : IMessageService
 
     public async Task<(bool Success, string Message)> ReplyAsync(long parentId, string content, long userId, string userName)
     {
-        var parent = await _messageRepository.GetByIdAsync(parentId);
+        // S-REPLY 修复：用带归属校验的 GetByIdForUserAsync（接收者/发送者才可见），
+        // 防任意登录用户回复他人消息（原 GetByIdAsync 无归属校验，可窥探/干扰他人会话）。
+        var parent = await _messageRepository.GetByIdForUserAsync(parentId, userId);
         if (parent == null)
             return (false, "原消息不存在");
 

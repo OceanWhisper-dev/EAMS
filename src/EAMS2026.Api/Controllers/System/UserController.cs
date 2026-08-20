@@ -1,6 +1,7 @@
 using EAMS2026.Application.Common.Interfaces;
 using EAMS2026.Application.Common.Interfaces.System;
 using EAMS2026.Application.Services;
+using EAMS2026.Domain.DTOs.System;
 using EAMS2026.Domain.Entities.System;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -42,15 +43,15 @@ public class UserController : BaseController
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] User user)
+    public async Task<IActionResult> Create([FromBody] UserCreateRequest request)
     {
-        return await ExecuteAsync<long>(() => _userService.CreateAsync(user, GetUserId()));
+        return await ExecuteAsync<long>(() => _userService.CreateAsync(request, GetUserId()));
     }
 
     [HttpPut]
-    public async Task<IActionResult> Update([FromBody] User user)
+    public async Task<IActionResult> Update([FromBody] UserUpdateRequest request)
     {
-        return await ExecuteAsync(() => _userService.UpdateAsync(user, GetUserId()));
+        return await ExecuteAsync(() => _userService.UpdateAsync(request, GetUserId()));
     }
 
     [HttpDelete("{id}")]
@@ -68,7 +69,8 @@ public class UserController : BaseController
     [HttpPost("{userId}/reset-password")]
     public async Task<IActionResult> ResetPassword(long userId)
     {
-        return await ExecuteAsync(() => _userService.ResetPasswordAsync(userId, GetUserId()));
+        // 返回临时密码给管理员，由管理员转交用户
+        return await ExecuteAsync(async () => await _userService.ResetPasswordAsync(userId, GetUserId()));
     }
 
     /// <summary>获取已删除（软删除）的用户列表</summary>

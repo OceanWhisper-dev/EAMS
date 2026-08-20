@@ -1,5 +1,5 @@
 using Dapper;
-using EAMS2026.Application.Common.Interfaces.Erp;
+using EAMS2026.Application.Common.Contracts;
 using EAMS2026.Domain.DTOs.Erp;
 using EAMS2026.Infrastructure.Data;
 using Microsoft.Extensions.Logging;
@@ -7,9 +7,9 @@ using Microsoft.Extensions.Logging;
 namespace EAMS2026.Infrastructure.Services.Erp;
 
 /// <summary>
-/// 签呈ERP集成服务 — 读取U8 ERP数据(商品/客户/订单/价格)
+/// ERP 参照服务实现 — 读取U8 ERP数据(商品/客户/订单/价格)，实现共享契约 IErpReferenceService
 /// </summary>
-public class SignFormErpService : ISignFormErpService
+public class SignFormErpService : IErpReferenceService
 {
     private readonly ErpConnectionFactory _erpConn;
     private readonly ILogger<SignFormErpService> _logger;

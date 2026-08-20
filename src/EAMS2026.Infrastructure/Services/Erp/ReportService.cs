@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Dapper;
 using EAMS2026.Application.Common.Interfaces.Erp;
+using EAMS2026.Application.Common.Interfaces.System;
 using EAMS2026.Domain.DTOs.Erp.Report;
 using EAMS2026.Domain.Interfaces.Repositories.Erp;
 using EAMS2026.Infrastructure.Data;
@@ -19,10 +20,17 @@ namespace EAMS2026.Infrastructure.Services.Erp;
 
 public class ReportService : IReportService
 {
+    // 报表 SQL/存储过程执行超时（秒）。按业务要求设较长：部分报表先计算再出结果，
+    // 等待时间较长；默认 600 秒（10 分钟），超时由 Dapper commandTimeout 控制并抛异常给前端。
+    // 防回归：勿调小到 60 秒以下，早期版本无超时导致慢查询无限挂起；此处保证有界等待。
+    private const int ReportCommandTimeoutSeconds = 600;
+
     private readonly IReportRepository _reportRepository;
     private readonly DbConnectionFactory _connectionFactory;
     private readonly HwattConnectionFactory _hwattConnectionFactory;
     private readonly ExcelService _excelService;
+    private readonly IDataPermissionContext _dataPermissionContext;
+    private readonly ISalespersonInfoProvider _salespersonInfoProvider;
     private readonly ILogger<ReportService> _logger;
 
     public ReportService(
@@ -30,12 +38,16 @@ public class ReportService : IReportService
         DbConnectionFactory connectionFactory,
         HwattConnectionFactory hwattConnectionFactory,
         ExcelService excelService,
+        IDataPermissionContext dataPermissionContext,
+        ISalespersonInfoProvider salespersonInfoProvider,
         ILogger<ReportService> logger)
     {
         _reportRepository = reportRepository;
         _connectionFactory = connectionFactory;
         _hwattConnectionFactory = hwattConnectionFactory;
         _excelService = excelService;
+        _dataPermissionContext = dataPermissionContext;
+        _salespersonInfoProvider = salespersonInfoProvider;
         _logger = logger;
     }
 
@@ -74,8 +86,19 @@ public class ReportService : IReportService
     {
         try
         {
+            // 存储过程类报表安全（CR-5）：
+            //   - 管理员可自定义新建/复制任意 proc 报表
+            //   - 非管理员仅允许「复制已有 proc 报表」后修改展示格式（QueryText 须与库中已有 proc 报表一致），
+            //     禁止凭空自定义存储过程（防任意 SP 执行）
+            if (report.QueryType == "proc")
+                await EnsureProcAllowedAsync(report.QueryText, operatorId, "创建");
             var id = await _reportRepository.AddReportAsync(report, operatorId);
             return (true, "报表创建成功", id);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _logger.LogWarning("[AddReportAsync] 权限拒绝: {Msg}", ex.Message);
+            return (false, ex.Message, 0);
         }
         catch (Exception ex)
         {
@@ -88,14 +111,47 @@ public class ReportService : IReportService
     {
         try
         {
+            // 存储过程类报表安全（CR-5）：改库中已有 proc 报表同样走复制白名单——
+            // 非管理员修改时 QueryText 必须仍是某个已存在 proc 报表的定义（仅允许调展示格式），
+            // 防止把报表改成任意自定义存储过程执行
+            if (report.QueryType == "proc")
+                await EnsureProcAllowedAsync(report.QueryText, operatorId, "修改");
             var ok = await _reportRepository.UpdateReportAsync(report, operatorId);
             return ok ? (true, "更新成功") : (false, "报表不存在");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _logger.LogWarning("[UpdateReportAsync] 权限拒绝: {Msg}", ex.Message);
+            return (false, ex.Message);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "更新报表失败");
             return (false, $"更新失败: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// proc 报表创建/修改权限校验（防回归：勿移除本校验）：
+    /// 管理员任意通过；非管理员仅当 QueryText 与库中已有 proc 报表完全一致时才放行，
+    /// 从而实现「复制后修改格式」业务，同时杜绝任意存储过程执行。
+    /// </summary>
+    private async Task EnsureProcAllowedAsync(string queryText, long operatorId, string action)
+    {
+        var isAdmin = await IsAdminUserAsync(operatorId);
+        if (isAdmin) return;
+        var existing = await _reportRepository.GetProcReportQueryTextsAsync();
+        var normalized = (queryText ?? string.Empty).TrimEnd();
+        if (existing.All(t => (t ?? string.Empty).TrimEnd() != normalized))
+            throw new UnauthorizedAccessException($"存储过程类报表仅管理员可自定义，非管理员只能复制已有 proc 报表后修改格式（{action}）");
+    }
+
+    private async Task<bool> IsAdminUserAsync(long userId)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        return await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM sys_user_roles WHERE user_id = @UserId AND role_id = @RoleId)",
+            new { UserId = userId, RoleId = AdminRoleId });
     }
 
     public async Task<(bool Success, string Message)> DeleteReportAsync(long id)
@@ -127,6 +183,9 @@ public class ReportService : IReportService
         {
             await EnsureAdminAsync(userId, "报表未发布，仅管理员可查看");
         }
+        // 说明：proc 类报表执行不再限制管理员（CR-5 业务调整）——
+        //       proc 报表由管理员创建（QueryText 白名单校验见 AddReportAsync），
+        //       非管理员仅能执行已发布的 proc 报表，仍无法自定义任意存储过程。
 
         // 2. 权限检查
         var hasView = await _reportRepository.HasPermissionAsync(reportId, userId, "view");
@@ -134,21 +193,9 @@ public class ReportService : IReportService
         if (!hasView)
             throw new UnauthorizedAccessException("无权限查看此报表");
 
-        // 3. 业务员数据权限：如果报表有 salesperson 类型的过滤参数，自动注入当前用户业务员编码
-        var salespersonFilters = report.Filters.Where(f => f.ControlType == "salesperson").ToList();
-        if (salespersonFilters.Count > 0)
-        {
-            var salespersonInfo = await GetCurrentUserSalespersonInfoAsync(userId);
-            foreach (var sf in salespersonFilters)
-            {
-                if (salespersonInfo.IsSalesperson && salespersonInfo.Type != "supervisor" && !string.IsNullOrEmpty(salespersonInfo.SalespersonCode))
-                {
-                    request.Params[sf.FieldName] = salespersonInfo.SalespersonCode;
-                    _logger.LogInformation("[ExecuteReport] 业务员 userId={UserId} 自动注入 {Field}={Code}",
-                        userId, sf.FieldName, salespersonInfo.SalespersonCode);
-                }
-            }
-        }
+        // 3. 业务员数据权限（R-EXP 修复：提取为公共方法 ApplySalespersonDataScopeAsync，查询/导出共用，
+        //    按 erp_report 数据权限完整解析 ALL/部门/CUSTOM/SELF；原导出仅按 SELF 注入，部门/CUSTOM 用户导出会绕过行级权限）
+        await ApplySalespersonDataScopeAsync(report, request, userId, "ExecuteReport");
 
         // 4. 执行查询
         var result = await ExecuteQueryInternal(report, request);
@@ -169,8 +216,12 @@ public class ReportService : IReportService
         return result;
     }
 
-    public async Task<ReportExecuteResult> PreviewReportAsync(ReportPreviewRequest request)
+    public async Task<ReportExecuteResult> PreviewReportAsync(ReportPreviewRequest request, long userId)
     {
+        // 权限校验：预览会执行客户端提交的任意 SQL，仅限管理员使用
+        // （防止持有 erp-report 的低权限用户借 preview 接口对任意数据源执行读写 SQL）
+        await EnsureAdminAsync(userId, "报表 SQL 预览仅管理员可用");
+
         var sw = Stopwatch.StartNew();
 
         var queryType = request.QueryType ?? "sql";
@@ -219,13 +270,15 @@ public class ReportService : IReportService
             ReportSqlEngine.ValidateSql(sqlText);
 
             _logger.LogInformation("[PreviewReport] 执行SQL: {SqlPreview}", sqlText.Length > 200 ? sqlText[..200] + "..." : sqlText);
+            // P-TOTAL 修复：预览同样按前端字段配置判断是否需要总体汇总（避免无条件全量查询）
+            var hasSummaryFields = request.Fields?.Any(f => !string.IsNullOrEmpty(f.SummaryType)) ?? false;
             result = await ExecuteRawSql(sqlText, new ReportExecuteRequest
             {
                 Params = request.Params!,
                 Pagination = request.Page.HasValue
                     ? new ReportPagination { Page = request.Page.Value, PageSize = request.PageSize ?? 50 }
                     : null
-            }, request.QueryDatasource);
+            }, request.QueryDatasource, hasSummaryFields);
         }
 
         // 用前端传来的字段配置覆盖列标题
@@ -259,7 +312,7 @@ public class ReportService : IReportService
             var newSummary = new Dictionary<string, object?>();
             foreach (var col in summaryColumns)
             {
-                newSummary[col.Title] = ComputeSummaryValue(result.Rows, col.Field, col.SummaryType!);
+                newSummary[col.Title] = ComputeColumnSummary(result.Rows, result.Columns, col);
             }
             if (newSummary.Count > 0)
                 result.Summary = newSummary;
@@ -323,21 +376,9 @@ public class ReportService : IReportService
 
         var executeRequest = new ReportExecuteRequest { Params = request.Params! };
 
-        // 业务员数据权限：如果报表有 salesperson 类型的过滤参数，自动注入当前用户业务员编码
-        var salespersonFilters = report.Filters.Where(f => f.ControlType == "salesperson").ToList();
-        if (salespersonFilters.Count > 0)
-        {
-            var salespersonInfo = await GetCurrentUserSalespersonInfoAsync(userId);
-            foreach (var sf in salespersonFilters)
-            {
-                if (salespersonInfo.IsSalesperson && salespersonInfo.Type != "supervisor" && !string.IsNullOrEmpty(salespersonInfo.SalespersonCode))
-                {
-                    executeRequest.Params![sf.FieldName] = salespersonInfo.SalespersonCode;
-                    _logger.LogInformation("[ExportReportAsync] 业务员 userId={UserId} 自动注入 {Field}={Code}",
-                        userId, sf.FieldName, salespersonInfo.SalespersonCode);
-                }
-            }
-        }
+        // 业务员数据权限（R-EXP 修复：与查询共用完整解析逻辑 ApplySalespersonDataScopeAsync，
+        // 原此处仅按 SELF 维度 GetCurrentUserSalespersonInfoAsync 注入，部门/CUSTOM 用户导出会绕过行级数据权限）
+        await ApplySalespersonDataScopeAsync(report, executeRequest, userId, "ExportReportAsync");
 
         var result = await ExecuteQueryInternal(report, executeRequest);
 
@@ -377,6 +418,62 @@ public class ReportService : IReportService
     }
 
     // ========== 内部方法 ==========
+
+    /// <summary>
+    /// 业务员数据权限注入（R-EXP 修复：查询 ExecuteReportAsync 与导出 ExportReportAsync 共用）。
+    /// 按 erp_report 数据权限范围解析允许的销售员并注入报表过滤参数：
+    /// ALL → 不过滤；CUSTOM-salesperson → 注入清单；DEPARTMENT → 该部门员工销售员；SELF/无规则 → 当前用户销售员。
+    /// 曾因导出仅按 SELF 维度注入（GetCurrentUserSalespersonInfoAsync），部门/CUSTOM 用户导出会绕过行级数据权限，
+    /// 此方法统一两侧逻辑，勿在导出侧改回简化实现。
+    /// </summary>
+    private async Task ApplySalespersonDataScopeAsync(
+        ReportDetailDto report, ReportExecuteRequest request, long userId, string logTag)
+    {
+        var salespersonFilters = report.Filters.Where(f => f.ControlType == "salesperson").ToList();
+        if (salespersonFilters.Count == 0) return;
+
+        var dp = await _dataPermissionContext.ResolveAsync(userId, "erp_report");
+        List<string>? allowedCodes = null;
+
+        if (dp.IsAll)
+        {
+            // 全部数据 → 不注入过滤条件
+        }
+        else if (dp.SalespersonCodes is { Count: > 0 })
+        {
+            allowedCodes = dp.SalespersonCodes; // CUSTOM-salesperson 档
+        }
+        else if (dp.DepartmentIds is { Count: > 0 })
+        {
+            allowedCodes = await GetSalespersonCodesByDepartmentIdsAsync(dp.DepartmentIds); // 部门档 → 该部门员工的销售员
+        }
+        else
+        {
+            // SELF / 无规则：映射当前用户自己的销售员
+            var salespersonInfo = await GetCurrentUserSalespersonInfoAsync(userId);
+            if (salespersonInfo.IsSalesperson && !string.IsNullOrEmpty(salespersonInfo.SalespersonCode))
+                allowedCodes = new List<string> { salespersonInfo.SalespersonCode };
+        }
+
+        if (allowedCodes is { Count: > 0 })
+        {
+            foreach (var sf in salespersonFilters)
+            {
+                if (allowedCodes.Count == 1)
+                {
+                    request.Params[sf.FieldName] = allowedCodes[0];
+                }
+                else
+                {
+                    // 多销售员 → JSON 数组 + in 语义
+                    request.Params[sf.FieldName] = JsonSerializer.SerializeToElement(allowedCodes);
+                    sf.Operator = "in";
+                }
+                _logger.LogInformation("[{LogTag}] 数据权限 userId={UserId} 注入 {Field}={Codes}",
+                    logTag, userId, sf.FieldName, string.Join(",", allowedCodes));
+            }
+        }
+    }
 
     /// <summary>根据数据源名称动态创建数据库连接</summary>
     private static Dictionary<string, object?> NormalizeParams(Dictionary<string, object?>? raw)
@@ -480,7 +577,10 @@ public class ReportService : IReportService
                 }
             }
 
-            result = await ExecuteRawSql(sqlText, request, report.QueryDatasource);
+            // P-TOTAL 修复：仅在报表字段配置了 SummaryType 时才传 includeTotalSummary=true，
+            // 避免无汇总配置时每次分页多执行一次全量查询
+            var hasSummaryFields = report.Fields.Any(f => !string.IsNullOrEmpty(f.SummaryType));
+            result = await ExecuteRawSql(sqlText, request, report.QueryDatasource, hasSummaryFields);
         }
         else if (report.QueryType == "proc")
         {
@@ -517,23 +617,38 @@ public class ReportService : IReportService
         }
 
         // 根据字段的 summaryType 重新计算汇总行
-        // sum: 求和, count: 去重计数（文本字段不同值算一次）
+        // sum: 求和, count: 去重计数（文本字段不同值算一次）, month_count: 按"年+月"组合去重计数（跨年月数）
         var summaryColumns = result.Columns.Where(c => !string.IsNullOrEmpty(c.SummaryType)).ToList();
         if (summaryColumns.Count > 0)
         {
             var newSummary = new Dictionary<string, object?>();
             foreach (var col in summaryColumns)
             {
-                newSummary[col.Title] = ComputeSummaryValue(result.Rows, col.Field, col.SummaryType!);
+                newSummary[col.Title] = ComputeColumnSummary(result.Rows, result.Columns, col);
             }
             if (newSummary.Count > 0)
                 result.Summary = newSummary;
+
+            // M-TOTAL 修复：TotalSummary 同样按字段 SummaryType 重算（基于全量行 TotalRows）。
+            // 原 ExecuteRawSql 的自动汇总 ConvertRowsToColumns 不支持 month_count，
+            // 且只按类型推断（number→sum/string→count），与字段配置不一致——必须在此统一重算。
+            if (result.TotalRows is { Count: > 0 })
+            {
+                var newTotalSummary = new Dictionary<string, object?>();
+                foreach (var col in summaryColumns)
+                {
+                    newTotalSummary[col.Title] = ComputeColumnSummary(result.TotalRows, result.Columns, col);
+                }
+                if (newTotalSummary.Count > 0)
+                    result.TotalSummary = newTotalSummary;
+            }
         }
 
         return result;
     }
 
-    private async Task<ReportExecuteResult> ExecuteRawSql(string sql, ReportExecuteRequest request, string? datasource)
+    private async Task<ReportExecuteResult> ExecuteRawSql(string sql, ReportExecuteRequest request, string? datasource,
+        bool includeTotalSummary = false)
     {
         ReportSqlEngine.ValidateSql(sql);
 
@@ -555,20 +670,30 @@ public class ReportService : IReportService
         var odbcInlineKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (conn is OdbcCompatibleConnection && normalizedParams.Count > 0)
         {
-            foreach (var (key, value) in normalizedParams)
-            {
-                var safeKey = SanitizeParamName(key);
-                var literal = value switch
+            // 前缀替换防冲突（防回归：勿移除）——先收集全部占位符键，再按键名长度降序替换，
+            // 避免短键 @a 先命中 @abc/@aDate 等长键的前缀导致参数错位/条件被改写。
+            var inlineLiterals = normalizedParams
+                .Select(kv =>
                 {
-                    DateTime dtVal => $"{{ts '{dtVal:yyyy-MM-dd HH:mm:ss}'}}",
-                    null => "NULL",
-                    string s when DateTime.TryParse(s, out var parsed) => $"{{ts '{parsed:yyyy-MM-dd HH:mm:ss}'}}",
-                    string s => $"'{s.Replace("'", "''")}'",
-                    int or long or short or byte => value.ToString()!,
-                    float or double or decimal => ((double)Convert.ChangeType(value, typeof(double))).ToString("G"),
-                    bool b => b ? "1" : "0",
-                    _ => $"'{value?.ToString()?.Replace("'", "''") ?? ""}'"
-                };
+                    var safeKey = SanitizeParamName(kv.Key);
+                    var literal = kv.Value switch
+                    {
+                        DateTime dtVal => $"{{ts '{dtVal:yyyy-MM-dd HH:mm:ss}'}}",
+                        null => "NULL",
+                        string s when DateTime.TryParse(s, out var parsed) => $"{{ts '{parsed:yyyy-MM-dd HH:mm:ss}'}}",
+                        string s => $"'{s.Replace("'", "''")}'",
+                        int or long or short or byte => kv.Value.ToString()!,
+                        float or double or decimal => ((double)Convert.ChangeType(kv.Value, typeof(double))).ToString("G"),
+                        bool b => b ? "1" : "0",
+                        _ => $"'{kv.Value?.ToString()?.Replace("'", "''") ?? ""}'"
+                    };
+                    return (safeKey, literal);
+                })
+                .OrderByDescending(x => x.safeKey.Length)
+                .ToList();
+
+            foreach (var (safeKey, literal) in inlineLiterals)
+            {
                 sql = sql.Replace($"@{safeKey}", literal, StringComparison.OrdinalIgnoreCase);
                 odbcInlineKeys.Add(safeKey);
                 _logger.LogInformation("[ExecuteRawSql] ODBC内联: @{Key} -> {Literal}", safeKey, literal);
@@ -610,10 +735,17 @@ public class ReportService : IReportService
         IEnumerable<dynamic> rows;
         int total = 0;
 
+        // S-TOTAL 修复：总体汇总（分页时额外执行一次无分页全量查询计算）。
+        // 后端 ExecuteQueryInternal 中已对 result.Summary 基于当前页 result.Rows 重算（本页汇总），
+        // 此处再查一次全量数据供 TotalSummary 使用；无分页时无需重复查询（与 Summary 相同）。
+        Dictionary<string, object?>? totalSummary = null;
+        // M-TOTAL 修复：全量结果行（供 ExecuteQueryInternal 按字段 SummaryType 重算 TotalSummary）
+        List<Dictionary<string, object?>>? totalResultRows = null;
+
         if (pageSize > 0)
         {
             var countSql = $"SELECT COUNT(*) FROM ({sql}) AS _count";
-            total = await conn.ExecuteScalarAsync<int>(countSql, parameters);
+            total = await conn.ExecuteScalarAsync<int>(countSql, parameters, commandTimeout: ReportCommandTimeoutSeconds);
             _logger.LogInformation("[ExecuteRawSql] COUNT结果: {Total}", total);
 
             var offset = (page - 1) * pageSize;
@@ -650,12 +782,36 @@ public class ReportService : IReportService
                 }
             }
             _logger.LogInformation("[ExecuteRawSql] 分页SQL: {Sql}", pagedSql);
-            rows = await conn.QueryAsync(pagedSql, parameters);
+            rows = await conn.QueryAsync(pagedSql, parameters, commandTimeout: ReportCommandTimeoutSeconds);
+
+            // S-TOTAL 修复：总体汇总基于全量数据（无分页查询，含过滤与排序但无 LIMIT/OFFSET）
+            // P-TOTAL 修复：仅当报表配置了 SummaryType 字段时才执行全量查询（includeTotalSummary），
+            // 否则跳过——曾无条件执行，导致无汇总配置的报表每次分页多一次全量查询（大表拖慢）。
+            // M-TOTAL 修复：保留全量结果行 TotalRows，供 ExecuteQueryInternal 按字段 SummaryType
+            // 重算 TotalSummary（如 month_count 跨年月数；自动汇总 ConvertRowsToColumns 不支持 month_count）
+            if (includeTotalSummary)
+            {
+                try
+                {
+                    var totalRows = await conn.QueryAsync(sqlForPagination, parameters, commandTimeout: ReportCommandTimeoutSeconds);
+                    var (_, totalRowsConverted, totalSum) = ConvertRowsToColumns(totalRows);
+                    totalResultRows = totalRowsConverted;
+                    totalSummary = totalSum;
+                    _logger.LogInformation("[ExecuteRawSql] 总体汇总计算完成，字段数={Count}", totalSummary?.Count ?? 0);
+                }
+                catch (Exception ex)
+                {
+                    // 总体汇总失败不阻塞本页查询（降级：仅显示本页汇总）
+                    _logger.LogWarning(ex, "[ExecuteRawSql] 总体汇总查询失败，降级为仅本页汇总");
+                    totalSummary = null;
+                    totalResultRows = null;
+                }
+            }
         }
         else
         {
             _logger.LogInformation("[ExecuteRawSql] 无分页SQL: {Sql}", sqlForPagination);
-            rows = await conn.QueryAsync(sqlForPagination, parameters);
+            rows = await conn.QueryAsync(sqlForPagination, parameters, commandTimeout: ReportCommandTimeoutSeconds);
         }
 
         // 转换为列和行
@@ -668,6 +824,8 @@ public class ReportService : IReportService
             Columns = columns,
             Rows = resultRows,
             Summary = summary,
+            TotalSummary = totalSummary ?? summary, // 无分页或全量汇总失败时与 Summary 一致
+            TotalRows = totalResultRows, // M-TOTAL 修复：全量行供 ExecuteQueryInternal 按字段配置重算 TotalSummary
             Pagination = pageSize > 0
                 ? new ReportPaginationResult { Page = page, PageSize = pageSize, Total = total }
                 : null
@@ -709,7 +867,7 @@ public class ReportService : IReportService
             foreach (var pn in parameters.ParameterNames)
                 _logger.LogDebug("[ExecuteStoredProcedure]    -> 参数名: {ParamName}", pn);
 
-            var rowList = (await conn.QueryAsync(procName, parameters, commandType: CommandType.StoredProcedure)).ToList();
+            var rowList = (await conn.QueryAsync(procName, parameters, commandType: CommandType.StoredProcedure, commandTimeout: ReportCommandTimeoutSeconds)).ToList();
 
             _logger.LogInformation("[ExecuteStoredProcedure] {ProcName} 返回 {RowCount} 行", procName, rowList.Count);
 
@@ -776,21 +934,42 @@ public class ReportService : IReportService
 
     private static string EscapeCsv(string value)
     {
-        if (value.Contains(',') || value.Contains('"') || value.Contains('\n'))
-            return $"\"{value.Replace("\"", "\"\"")}\"";
-        return value;
+        // CSV 公式注入防护（防回归：勿移除）——以 = + - @ \t \r 开头的单元格内容
+        // 会被 Excel/WPS 当作公式执行（可触发外部请求/读本地文件）。统一加 '\'' 前缀
+        // 使其按文本处理；同时兼容原有逗号/引号/换行转义。
+        var v = value ?? string.Empty;
+        if (v.Length > 0 && (v[0] is '=' or '+' or '-' or '@' or '\t' or '\r'))
+            v = "'" + v;
+        if (v.Contains(',') || v.Contains('"') || v.Contains('\n'))
+            return $"\"{v.Replace("\"", "\"\"")}\"";
+        return v;
     }
 
     // ========== 数据源配置 ==========
 
     public async Task<IEnumerable<ReportDataSourceDto>> GetDataSourcesAsync()
     {
-        return await _reportRepository.GetDataSourcesAsync();
+        var list = await _reportRepository.GetDataSourcesAsync();
+        // 凭据防泄露：连接串中的密码以掩码返回，前端不展示明文凭据
+        foreach (var ds in list) MaskConnectionString(ds);
+        return list;
     }
 
     public async Task<ReportDataSourceDto?> GetDataSourceAsync(long id)
     {
-        return await _reportRepository.GetDataSourceAsync(id);
+        var ds = await _reportRepository.GetDataSourceAsync(id);
+        if (ds != null) MaskConnectionString(ds);
+        return ds;
+    }
+
+    /// <summary>将连接串中的 Password/Pwd/Uid 密码部分替换为掩码（内网连接测试等内部路径另行取真实连接串）</summary>
+    private static void MaskConnectionString(ReportDataSourceDto ds)
+    {
+        if (string.IsNullOrWhiteSpace(ds.ConnectionString)) return;
+        ds.ConnectionString = System.Text.RegularExpressions.Regex.Replace(
+            ds.ConnectionString,
+            @"(?i)\b(password|pwd|pwd2)\s*=\s*(?:""[^""]*""|'[^']*'|[^;]*)",
+            "Password=******");
     }
 
     public async Task<(bool Success, string Message, long Id)> AddDataSourceAsync(CreateDataSourceRequest request, long operatorId)
@@ -823,6 +1002,15 @@ public class ReportService : IReportService
             if (string.IsNullOrWhiteSpace(request.ConnectionString))
                 return (false, "连接字符串不能为空");
 
+            // 凭据防泄露：若前端提交的连接串含掩码（Password=******），说明用户未修改密码，
+            // 从库中读取原连接串以保留真实密码，避免掩码覆盖明文凭据
+            if (request.ConnectionString.Contains("Password=******", StringComparison.OrdinalIgnoreCase))
+            {
+                var existing = await _reportRepository.GetDataSourceAsync(id);
+                if (existing == null) return (false, "数据源不存在");
+                request.ConnectionString = RestoreOriginalPassword(request.ConnectionString, existing.ConnectionString);
+            }
+
             var ok = await _reportRepository.UpdateDataSourceAsync(id, request, operatorId);
             return ok ? (true, "更新成功") : (false, "数据源不存在");
         }
@@ -833,17 +1021,43 @@ public class ReportService : IReportService
         }
     }
 
+    /// <summary>把含掩码的连接串中的 Password 替换为原库中的真实密码（支持 Password=/Pwd=）</summary>
+    private static string RestoreOriginalPassword(string masked, string original)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(original, @"(?i)(password|pwd)\s*=\s*([^;]+)");
+        if (!m.Success) return masked;
+        string key = m.Groups[1].Value;
+        string realPwd = m.Groups[2].Value.Trim().Trim('"', '\'');
+        return System.Text.RegularExpressions.Regex.Replace(
+            masked, @"(?i)(password|pwd)\s*=\s*[^;]*", $"{key}={realPwd}");
+    }
+
     public async Task<(bool Success, string Message)> DeleteDataSourceAsync(long id)
     {
         var ok = await _reportRepository.DeleteDataSourceAsync(id);
         return ok ? (true, "删除成功") : (false, "数据源不存在");
     }
 
-    public async Task<(bool Success, string Message)> TestConnectionAsync(string dbType, string connectionString)
+    public async Task<(bool Success, string Message)> TestConnectionAsync(string dbType, string connectionString, long? dataSourceId = null)
     {
         try
         {
-            var ok = await _reportRepository.TestConnectionAsync(dbType, connectionString);
+            // 凭据防泄露：优先用库中真实连接串测试（前端拿到的可能是掩码串）
+            var realConn = connectionString;
+            if (dataSourceId.HasValue)
+            {
+                var ds = await _reportRepository.GetDataSourceAsync(dataSourceId.Value);
+                if (ds != null && !string.IsNullOrWhiteSpace(ds.ConnectionString))
+                    realConn = ds.ConnectionString;
+            }
+
+            // SSRF 防护（防回归：勿移除）——
+            // 仅对「新建/未保存数据源」的测试连接拦截私网/回环主机（防内网扫描）；
+            // 已保存数据源（dataSourceId 存在）视为管理员已配置的受信连接，放行（可能本身就是内网 ERP）。
+            if (!dataSourceId.HasValue)
+                ValidateDbHost(realConn);
+
+            var ok = await _reportRepository.TestConnectionAsync(dbType, realConn);
             return ok ? (true, "连接成功") : (false, "不支持的数据库类型");
         }
         catch (Exception ex)
@@ -851,6 +1065,60 @@ public class ReportService : IReportService
             _logger.LogError(ex, "数据源连接测试失败");
             return (false, $"连接失败: {ex.Message}");
         }
+    }
+
+    /// <summary>从常见数据库连接串中提取主机并拦截私网/回环地址（SSRF 防护）</summary>
+    private static void ValidateDbHost(string connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString)) return;
+        var host = ExtractDbHost(connectionString);
+        if (string.IsNullOrWhiteSpace(host)) return;
+
+        // 解析 IP：IP 直接判；主机名解析后逐一判
+        if (global::System.Net.IPAddress.TryParse(host, out var ip))
+        {
+            if (!IsPublicHostAddress(ip))
+                throw new ArgumentException($"禁止连接非公网数据库地址: {host}");
+            return;
+        }
+        try
+        {
+            var addresses = global::System.Net.Dns.GetHostAddresses(host);
+            if (addresses.Length > 0 && !addresses.Any(IsPublicHostAddress))
+                throw new ArgumentException($"数据库域名解析到非公网地址: {host}");
+        }
+        catch (System.Net.Sockets.SocketException)
+        {
+            // 域名无法解析：交由连接测试自身报错（此处不阻断）
+        }
+    }
+
+    private static string? ExtractDbHost(string connStr)
+    {
+        // SQL Server: Server=host; / Data Source=host; / Address=host
+        var m = System.Text.RegularExpressions.Regex.Match(connStr,
+            @"(?i)(?:Server|Data\s+Source|Address|Host|Hostname)\s*=\s*([^;,]+)");
+        if (m.Success) return m.Groups[1].Value.Trim().Trim('[', ']');
+
+        // PostgreSQL: Host=host / host=host
+        m = System.Text.RegularExpressions.Regex.Match(connStr,
+            @"(?i)(?:Host|Hostname)\s*=\s*([^;\s]+)");
+        return m.Success ? m.Groups[1].Value.Trim() : null;
+    }
+
+    private static bool IsPublicHostAddress(global::System.Net.IPAddress address)
+    {
+        if (address.IsIPv6LinkLocal || address.IsIPv6Multicast) return false;
+        if (address.Equals(global::System.Net.IPAddress.IPv6Loopback)) return false;
+        if (address.AddressFamily != global::System.Net.Sockets.AddressFamily.InterNetwork) return false;
+        var b = address.GetAddressBytes();
+        // 10/8, 127/8, 169.254/16, 172.16/12, 192.168/16, 0/8, 100.64/10
+        if (b[0] == 10 || b[0] == 127 || b[0] == 0) return false;
+        if (b[0] == 169 && b[1] == 254) return false;
+        if (b[0] == 172 && b[1] is >= 16 and <= 31) return false;
+        if (b[0] == 192 && b[1] == 168) return false;
+        if (b[0] == 100 && b[1] is >= 64 and <= 127) return false;
+        return true;
     }
 
     // ========== 业务员 ==========
@@ -898,35 +1166,20 @@ public class ReportService : IReportService
         return list;
     }
 
-    public async Task<CurrentUserSalespersonDto> GetCurrentUserSalespersonInfoAsync(long userId)
+    public Task<CurrentUserSalespersonDto> GetCurrentUserSalespersonInfoAsync(long userId)
+        => _salespersonInfoProvider.GetCurrentUserSalespersonInfoAsync(userId);
+
+    /// <summary>按部门 ID 集合查询该部门员工的销售员编码清单（DEPARTMENT/DEPT_AND_CHILDREN 档报表过滤用）</summary>
+    private async Task<List<string>> GetSalespersonCodesByDepartmentIdsAsync(IEnumerable<long> departmentIds)
     {
-        try
-        {
-            using var conn = _connectionFactory.CreateConnection();
-            var row = await conn.QueryFirstOrDefaultAsync(
-                @"SELECT sp.salesperson_code, sp.salesperson_name, sp.type
-                  FROM erp_settings_salesperson_map sp
-                  INNER JOIN sys_users u ON u.employee_id = sp.employee_id
-                  WHERE u.id = @UserId AND u.is_deleted = FALSE",
-                new { UserId = userId });
-
-            var code = row?.salesperson_code as string;
-            var name = row?.salesperson_name as string;
-            var type = row?.type as string;
-
-            return new CurrentUserSalespersonDto
-            {
-                IsSalesperson = code != null,
-                SalespersonCode = code,
-                SalespersonName = name,
-                Type = type
-            };
-        }
-        catch (Exception ex) when (ex.Message.Contains("does not exist"))
-        {
-            _logger.LogWarning(ex, "业务员映射表不存在，返回默认值");
-            return new CurrentUserSalespersonDto { IsSalesperson = false };
-        }
+        using var conn = _connectionFactory.CreateConnection();
+        var rows = await conn.QueryAsync<string>(
+            @"SELECT DISTINCT sp.salesperson_code
+              FROM erp_settings_salesperson_map sp
+              INNER JOIN sys_employees e ON e.id = sp.employee_id AND e.is_deleted = FALSE
+              WHERE e.department_id = ANY(@DepartmentIds) AND sp.type <> 'supervisor'",
+            new { DepartmentIds = departmentIds.ToArray() });
+        return rows.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
     }
 
     public async Task<List<SalespersonMappingDto>> GetSalespersonMappingsAsync()
@@ -1194,7 +1447,7 @@ public class ReportService : IReportService
     /// <summary>
     /// 从 daterange 值中提取 start/end（支持数组或 JSON 字符串）
     /// </summary>
-    private static (object? Start, object? End) ExtractBetweenValues(object? value)
+    private (object? Start, object? End) ExtractBetweenValues(object? value)
     {
         if (value is System.Text.Json.JsonElement je && je.ValueKind == System.Text.Json.JsonValueKind.Array)
         {
@@ -1213,7 +1466,10 @@ public class ReportService : IReportService
                 if (arr?.Count >= 2)
                     return (ParseDateTimeString(arr[0]), ParseDateTimeString(arr[1]));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "[ExtractBetweenValues] 解析 between 数组参数失败");
+            }
         }
 
         return (null, null);
@@ -1431,8 +1687,8 @@ public class ReportService : IReportService
     /// </summary>
     /// <param name="rows">数据行列表</param>
     /// <param name="field">字段名</param>
-    /// <param name="summaryType">汇总类型: "sum"（求和）或 "count"（去重计数）</param>
-    /// <returns>sum 返回 decimal, count 返回 int</returns>
+    /// <param name="summaryType">汇总类型: "sum"（求和）、"count"（去重计数）、"avg"（平均值）、"max"/"min"（最大/最小）</param>
+    /// <returns>sum/avg 返回 decimal, count 返回 int, max/min 返回原值类型</returns>
     private static object ComputeSummaryValue(
         List<Dictionary<string, object?>> rows,
         string field,
@@ -1448,11 +1704,81 @@ public class ReportService : IReportService
             });
         }
 
+        if (summaryType == "avg")
+        {
+            var values = rows
+                .Select(r => r.TryGetValue(field, out var v) && v is IConvertible c ? (decimal?)Convert.ToDecimal(c) : null)
+                .Where(v => v.HasValue)
+                .Select(v => v!.Value)
+                .ToList();
+            return values.Count > 0 ? values.Average() : 0m;
+        }
+
+        if (summaryType is "max" or "min")
+        {
+            var comparable = rows
+                .Select(r => r.TryGetValue(field, out var v) && v != null && !Convert.IsDBNull(v) ? v : null)
+                .Where(v => v != null)
+                .ToList();
+            if (comparable.Count == 0)
+                return null!; // 无数据时返回 null（字典值类型为 object?，前端 formatSummaryValue 显示为空）
+            // 数值优先比较数值，否则按字符串比较
+            var allNumeric = comparable.All(v => v is IConvertible && v is not string && v is not DateTime);
+            if (allNumeric)
+            {
+                var nums = comparable.Select(v => Convert.ToDecimal(v!)).ToList();
+                return summaryType == "max" ? nums.Max() : nums.Min();
+            }
+            var strs = comparable.Select(v => v!.ToString() ?? "").ToList();
+            // 非空列表 Max/Min 不会返回 null；null! 抑制 CS8603 编译器警告
+            return summaryType == "max" ? strs.Max()! : strs.Min()!;
+        }
+
         // count: 去重计数（如多行相同值的只计1次）
         return rows
             .Select(r => r.TryGetValue(field, out var v) && v != null && !Convert.IsDBNull(v)
                 ? (v is string s && string.IsNullOrEmpty(s) ? null : v)
                 : null)
+            .Where(v => v != null)
+            .Distinct()
+            .Count();
+    }
+
+    /// <summary>
+    /// 按列 SummaryType 计算汇总值（M-TOTAL 修复：支持 month_count 类型）。
+    /// month_count：按"年+月"组合去重计数（跨年月数，如 2025年12个月 + 2026年7个月 = 19）。
+    /// 年字段通过同结果列中 Field/Title 含"年"/"year"/"iYear" 的列匹配；找不到时降级为单列 count。
+    /// </summary>
+    private static object ComputeColumnSummary(
+        List<Dictionary<string, object?>> rows,
+        IReadOnlyList<ReportColumnDto> columns,
+        ReportColumnDto col)
+    {
+        if (col.SummaryType != "month_count")
+            return ComputeSummaryValue(rows, col.Field, col.SummaryType!);
+
+        // month_count：找同报表的年字段（Field 或 Title 含 年/year/iYear）
+        var yearCol = columns.FirstOrDefault(c =>
+            !string.Equals(c.Field, col.Field, StringComparison.OrdinalIgnoreCase)
+            && (c.Field.Contains("年", StringComparison.OrdinalIgnoreCase)
+                || c.Field.Contains("year", StringComparison.OrdinalIgnoreCase)
+                || c.Title.Contains("年", StringComparison.OrdinalIgnoreCase)
+                || c.Title.Contains("year", StringComparison.OrdinalIgnoreCase)));
+        if (yearCol == null)
+            return ComputeSummaryValue(rows, col.Field, "count");
+
+        // 按 (年, 月) 组合去重计数
+        return rows
+            .Select(r =>
+            {
+                var y = r.TryGetValue(yearCol.Field, out var yv) && yv != null && !Convert.IsDBNull(yv)
+                    ? (yv is string ys && string.IsNullOrWhiteSpace(ys) ? null : yv)
+                    : null;
+                var m = r.TryGetValue(col.Field, out var mv) && mv != null && !Convert.IsDBNull(mv)
+                    ? (mv is string ms && string.IsNullOrWhiteSpace(ms) ? null : mv)
+                    : null;
+                return y == null || m == null ? null : $"{y}|{m}";
+            })
             .Where(v => v != null)
             .Distinct()
             .Count();
@@ -1820,12 +2146,15 @@ public class ReportService : IReportService
         return (success, fail, $"导入完成：成功 {success} 个，失败 {fail} 个");
     }
 
+    /// <summary>超级管理员角色 ID（防回归：勿改——若角色 ID 变更或改用 super_admin 策略，需同步更新此处及 IsAdminUserAsync）</summary>
+    private const int AdminRoleId = 1;
+
     private async Task EnsureAdminAsync(long userId, string? message = null)
     {
         using var conn = _connectionFactory.CreateConnection();
         var isAdmin = await conn.ExecuteScalarAsync<bool>(
-            "SELECT EXISTS(SELECT 1 FROM sys_user_roles WHERE user_id = @UserId AND role_id = 1)",
-            new { UserId = userId });
+            "SELECT EXISTS(SELECT 1 FROM sys_user_roles WHERE user_id = @UserId AND role_id = @RoleId)",
+            new { UserId = userId, RoleId = AdminRoleId });
         if (!isAdmin)
             throw new UnauthorizedAccessException(message ?? "仅管理员可执行此操作");
     }

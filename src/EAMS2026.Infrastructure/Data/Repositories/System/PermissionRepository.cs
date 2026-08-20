@@ -61,9 +61,12 @@ public class PermissionRepository : IPermissionRepository
     public async Task<IEnumerable<Permission>> GetByUserIdAsync(long userId)
     {
         using var conn = _connectionFactory.CreateConnection();
+        // 必须过滤 sys_roles.is_deleted：已软删除角色（如角色收敛停用的旧角色）残留的
+        // 权限关联不得再生效，否则用户能看到已取消的菜单（如 086 的 erpAccessibility 残留）
         var sql = @"SELECT DISTINCT p.* FROM sys_permissions p
                     INNER JOIN sys_role_permissions rp ON p.id = rp.permission_id
                     INNER JOIN sys_user_roles ur ON rp.role_id = ur.role_id
+                    INNER JOIN sys_roles r ON r.id = rp.role_id AND r.is_deleted = FALSE
                     WHERE ur.user_id = @UserId AND p.is_deleted = FALSE";
         return await conn.QueryAsync<Permission>(sql, new { UserId = userId });
     }

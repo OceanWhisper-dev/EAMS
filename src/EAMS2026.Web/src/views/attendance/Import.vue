@@ -11,22 +11,22 @@
     <!-- 操作按钮栏 - 去掉标签文本，按钮放大 -->
     <el-card style="margin-top:10px">
       <div class="toolbar" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <el-button v-permission="'attendance:sync-employees'" type="warning" @click="handleSyncHwatt">
+        <el-button v-permission="PERM['attendance:sync-employees']" type="warning" @click="handleSyncHwatt">
           同步HWATT员工
         </el-button>
-        <el-button v-permission="'attendance:sync-employees'" type="warning" @click="handleDingtalkSyncEmployees">
+        <el-button v-permission="PERM['attendance:sync-employees']" type="warning" @click="handleDingtalkSyncEmployees">
           同步钉钉员工
         </el-button>
-        <el-button v-permission="'attendance:sync-card-records'" type="warning" plain @click="handleSyncHwattCardRecords">
+        <el-button v-permission="PERM['attendance:sync-card-records']" type="warning" plain @click="handleSyncHwattCardRecords">
           同步HWATT打卡记录
         </el-button>
-        <el-button v-permission="'attendance:sync-card-records'" type="warning" plain @click="handleDingtalkSyncCardRecords">
+        <el-button v-permission="PERM['attendance:sync-card-records']" type="warning" plain @click="handleDingtalkSyncCardRecords">
           同步钉钉打卡记录
         </el-button>
-        <el-button v-permission="'attendance:import-all'" type="success" @click="handleImportAll">
+        <el-button v-permission="PERM['attendance:import-all']" type="success" @click="handleImportAll">
           导入所有员工考勤
         </el-button>
-        <el-button v-permission="'attendance:import'" type="primary" @click="handleImport">
+        <el-button v-permission="PERM['attendance:import']" type="primary" @click="handleImport">
           导入考勤
         </el-button>
         <div class="progress-area" :class="{ 'no-display': !showProgress }" style="margin-left:auto;">
@@ -69,11 +69,11 @@
       <div style="margin-bottom:10px;">
         <el-button 
           :type="activeTab === 'employees' ? 'primary' : 'default'" 
-          @click="activeTab = 'employees'; fetchEmployees()"
+          @click="activeTab = 'employees'"
         >已导入员工信息</el-button>
         <el-button 
           :type="activeTab === 'cardRecords' ? 'primary' : 'default'" 
-          @click="activeTab = 'cardRecords'; fetchCardRecords()"
+          @click="activeTab = 'cardRecords'"
         >已导入的原始考勤信息</el-button>
       </div>
       
@@ -217,27 +217,58 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { attendanceApi } from '@/api/attendance'
 import { employeeApi } from '@/api/system'
 import { formatDateTime, formatDate } from '@/utils/date'
 import { openPrintWindow } from '@/utils/print'
-import { connectImportTask, disconnectImportTask } from '@/utils/signalr'
+import { useImportTask } from '@/composables/useImportTask'
+import { PERM } from '@/permissions'
+
+// Q2-any 收敛：打卡员工/打卡记录/系统员工定义接口，替代 ref<any>（字段按模板使用抽取）
+interface ImportEmployeeRow {
+  employeeId: number
+  employeeName: string
+  employeeNo?: string
+  systemEmployeeId?: number | null
+  status?: 'success' | 'warning' | 'error'
+  error?: string
+  info?: string
+  warning?: string
+  message?: string
+}
+interface ImportCardRecord {
+  id?: number
+  employeeId: number
+  employeeName: string
+  cardTime: string
+  createdAt?: string
+  deviceInfo?: string
+}
+interface SystemEmployeeRow {
+  id: number
+  employeeNo: string
+  name: string
+  status?: boolean
+}
 
 const loadingEmployees = ref(false)
 const loadingCardRecords = ref(false)
-const showProgress = ref(false)
-const progressValue = ref(0)
-const employeeList = ref<any[]>([])
-const cardRecords = ref<any[]>([])
+// 竞态防护序号：只接受最新一次 fetchCardRecords 的响应（防回归：勿移除）
+let cardSeq = 0
+const { showProgress, progressValue, runImportTask, dispose } = useImportTask()
+const employeeList = ref<ImportEmployeeRow[]>([])
+// B5 修复：组件卸载时清理 SignalR 处理器与连接（防并发任务互相干扰/连接泄漏）
+onUnmounted(() => dispose())
+const cardRecords = ref<ImportCardRecord[]>([])
 const totalCardRecords = ref(0)
 const cardPage = ref(1)
 const cardPageSize = ref(20)
 const dialogVisible = ref(false)
 const submitting = ref(false)
 const formRef = ref()
-const form = ref<any>({})
+const form = ref<Record<string, any>>({})
 const rules = {
   employeeName: [{ required: true, message: '请输入员工姓名', trigger: 'blur' }]
 }
@@ -249,11 +280,10 @@ const activeTab = ref('employees')
 const mappingDialogVisible = ref(false)
 const mappingSubmitting = ref(false)
 const mappingFormRef = ref()
-const mappingForm = ref<any>({})
-const systemEmployeeList = ref<any[]>([])
+const mappingForm = ref<Record<string, any>>({})
+const systemEmployeeList = ref<SystemEmployeeRow[]>([])
 
 onMounted(() => {
-  console.log('AttendanceEmployeeList: onMounted')
   const today = new Date()
   const y = today.getFullYear()
   const m = today.getMonth()
@@ -272,10 +302,12 @@ onMounted(() => {
   fetchEmployees()
 })
 
+// 标签切换统一走 watch 加载对应列表，避免按钮点击与 watch 双重触发请求
 watch(activeTab, (newVal) => {
-  console.log('watch activeTab:', newVal, 'cardRecords.length:', cardRecords.value.length)
   if (newVal === 'cardRecords') {
     fetchCardRecords()
+  } else if (newVal === 'employees') {
+    fetchEmployees()
   }
 })
 
@@ -285,24 +317,28 @@ function handleEmployeeChange() {
   }
 }
 
+// 竞态防护序号（防回归：勿移除）——函数外声明，跨调用累加，只接受最新请求
+let empSeq = 0
 async function fetchEmployees() {
+  // 切换员工/日期会触发多次 fetchEmployees，旧响应后到会覆盖新员工列表，用序号丢弃过期响应。
+  const seq = ++empSeq
   loadingEmployees.value = true
   try {
     const res: any = await attendanceApi.getEmployees()
+    if (seq !== empSeq) return
     let list = res.data || []
     if (selectedEmployeeId.value) {
       list = list.filter((e: any) => e.employeeId === selectedEmployeeId.value)
     }
     employeeList.value = list
   } finally {
-    loadingEmployees.value = false
+    if (seq === empSeq) loadingEmployees.value = false
   }
 }
 
 async function fetchCardRecords() {
-  console.log('fetchCardRecords called, loadingCardRecords before:', loadingCardRecords.value)
+  const seq = ++cardSeq
   loadingCardRecords.value = true
-  console.log('loadingCardRecords set to true')
   // 将选中的 employeeId 转为员工姓名用于查询
   let employeeName: string | undefined
   if (selectedEmployeeId.value) {
@@ -317,20 +353,16 @@ async function fetchCardRecords() {
       page: cardPage.value,
       pageSize: cardPageSize.value
     })
+    if (seq !== cardSeq) return // 已有更新的请求发出，丢弃过期响应（防回归：勿移除）
     const data = res.data || {}
     cardRecords.value = data.items || []
     totalCardRecords.value = data.totalCount || 0
-    console.log('fetchCardRecords response items count:', cardRecords.value.length, 'totalCount:', totalCardRecords.value)
-    await nextTick()
-    console.log('after nextTick - cardRecords.length:', cardRecords.value.length)
-    if (totalCardRecords.value === 0) {
-      console.log('考勤打卡记录查询无数据，请求参数:', { employeeName, startDate: dateRange.value?.[0], endDate: dateRange.value?.[1] })
-    }
   } catch (e: any) {
+    if (seq !== cardSeq) return
     console.error('获取打卡记录失败:', e)
     ElMessage.error('获取打卡记录失败: ' + (e.message || '未知错误'))
   } finally {
-    loadingCardRecords.value = false
+    if (seq === cardSeq) loadingCardRecords.value = false
   }
 }
 
@@ -525,7 +557,7 @@ async function handleImportAll() {
   progressValue.value = 0
 
   try {
-    const res: any = await attendanceApi.importAllStart({
+    const res = await attendanceApi.importAllStart({
       doDate: dateRange.value[0],
       endDate: dateRange.value[1]
     })
@@ -536,32 +568,10 @@ async function handleImportAll() {
       return
     }
 
-    const conn = await connectImportTask(taskId)
-
-    await new Promise<void>((resolve, reject) => {
-      conn.on('ProgressUpdate', (data: { taskId: string; progress: number; message: string }) => {
-        progressValue.value = data.progress
-      })
-
-      conn.on('Completed', async (data: { taskId: string; message: string }) => {
-        await disconnectImportTask(taskId)
-        ElMessage.success(data.message || '导入完成')
-        showProgress.value = false
-        progressValue.value = 0
-        resolve()
-      })
-
-      conn.on('Failed', async (data: { taskId: string; message: string }) => {
-        await disconnectImportTask(taskId)
-        ElMessage.error(data.message || '导入失败')
-        showProgress.value = false
-        progressValue.value = 0
-        reject(new Error(data.message))
-      })
-    })
-  } catch (err: any) {
+    await runImportTask(taskId)
+  } catch (err: unknown) {
     if (!showProgress.value) return
-    ElMessage.error(err.message || '导入失败')
+    ElMessage.error((err as Error).message || '导入失败')
     showProgress.value = false
     progressValue.value = 0
   }

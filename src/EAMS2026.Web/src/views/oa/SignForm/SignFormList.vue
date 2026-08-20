@@ -71,9 +71,9 @@
         <el-table-column prop="attender" label="ATT" width="120" show-overflow-tooltip resizable sortable />
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="authStore.hasPermission('oa-signform:view')" type="primary" link size="small" @click.stop="goDetail(row)">查看</el-button>
-            <el-button v-if="authStore.hasPermission('oa-signform:create')" type="primary" link size="small" @click.stop="handleCopy(row)">复制</el-button>
-            <el-button v-if="row.status === 'Draft' && authStore.hasPermission('oa-signform:delete')" type="danger" link size="small"
+            <el-button v-if="authStore.hasPermission(PERM['oa-signform:view'])" type="primary" link size="small" @click.stop="goDetail(row)">查看</el-button>
+            <el-button v-if="authStore.hasPermission(PERM['oa-signform:create'])" type="primary" link size="small" @click.stop="handleCopy(row)">复制</el-button>
+            <el-button v-if="row.status === 'Draft' && authStore.hasPermission(PERM['oa-signform:delete'])" type="danger" link size="small"
               @click.stop="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -83,7 +83,7 @@
       <div class="pagination-wrap">
         <el-pagination v-model:current-page="query.page" v-model:page-size="query.pageSize"
           :page-sizes="[10, 20, 50, 100]" :total="total" layout="total, sizes, prev, pager, next, jumper"
-          size-change="loadData" @current-change="loadData" />
+          @size-change="loadData" @current-change="loadData" />
       </div>
     </el-card>
   </div>
@@ -95,6 +95,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { signFormApi, type SignFormTemplateDto, type SignFormListItemDto } from '@/api/signForm'
 import { useAuthStore } from '@/stores/auth'
+import { PERM } from '@/permissions'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -141,7 +142,7 @@ async function loadTemplates() {
   try {
     const res = await signFormApi.getTemplates()
     templates.value = res.data || []
-  } catch { /* ignore */ }
+  } catch (e: any) { console.error('加载签呈模板失败:', e) }
 }
 
 async function loadData() {
@@ -157,7 +158,10 @@ async function loadData() {
     const res = await signFormApi.queryList({ ...query })
     list.value = res.data?.items ?? []
     total.value = res.data?.total ?? 0
-  } catch { /* ignore */ }
+  } catch (e: any) {
+    console.error('加载签呈列表失败:', e)
+    ElMessage.error('加载签呈列表失败')
+  }
   finally { loading.value = false }
 }
 

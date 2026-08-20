@@ -26,7 +26,7 @@ public class AttendanceService : IAttendanceService
     private readonly IAttendanceCalculationService _calcService;
     private readonly IEmployeeRepository _employeeRepository;
     private readonly IUserRepository _userRepository;
-    private readonly IDataPermissionService _dataPermissionService;
+    private readonly IDataPermissionContext _dataPermissionContext;
     private readonly IHwattImportSettings _hwattSettings;
     private readonly ILogger<AttendanceService> _logger;
 
@@ -38,7 +38,7 @@ public class AttendanceService : IAttendanceService
         IAttendanceCalculationService calcService,
         IEmployeeRepository employeeRepository,
         IUserRepository userRepository,
-        IDataPermissionService dataPermissionService,
+        IDataPermissionContext dataPermissionContext,
         IHwattImportSettings hwattSettings,
         ILogger<AttendanceService> logger)
     {
@@ -49,7 +49,7 @@ public class AttendanceService : IAttendanceService
         _calcService = calcService;
         _employeeRepository = employeeRepository;
         _userRepository = userRepository;
-        _dataPermissionService = dataPermissionService;
+        _dataPermissionContext = dataPermissionContext;
         _hwattSettings = hwattSettings;
         _logger = logger;
     }
@@ -59,20 +59,23 @@ public class AttendanceService : IAttendanceService
         if (!userId.HasValue)
             return await _attendanceRepository.GetReportAsync(request.EmployeeId, request.StartDate, request.EndDate, null);
 
-        var (scope, userEmployeeId) = await GetEffectiveAttendanceScopeAsync(userId.Value);
-        if (scope == DataScope.ALL)
+        var result = await _dataPermissionContext.ResolveAsync(userId.Value, "attendance");
+        if (result.IsAll)
             return await _attendanceRepository.GetReportAsync(request.EmployeeId, request.StartDate, request.EndDate, null);
 
-        if (scope == DataScope.DEPARTMENT)
+        // 部门范围（DEPARTMENT / DEPT_AND_CHILDREN / CUSTOM-部门）：按部门集合过滤
+        if (result.DepartmentIds is { Count: > 0 })
+            return await _attendanceRepository.GetReportAsync(request.EmployeeId, request.StartDate, request.EndDate, result.DepartmentIds.ToArray());
+
+        // 员工范围（SELF / CUSTOM-员工）：按系统员工集合一次性下推过滤（P1 修复：原逐员工循环 N+1）
+        if (result.EmployeeIds is { Count: > 0 })
         {
-            var employee = await _employeeRepository.GetByIdAsync(userEmployeeId ?? 0);
-            return await _attendanceRepository.GetReportAsync(request.EmployeeId, request.StartDate, request.EndDate, employee?.DepartmentId);
+            return await _attendanceRepository.GetReportAsync(request.EmployeeId, request.StartDate, request.EndDate, null,
+                result.EmployeeIds.ToArray());
         }
 
-        // 普通员工 — 只查询本人
-        var allAttendanceEmps = await _attendanceRepository.GetEmployeesAsync(null);
-        var myAttendanceEmp = allAttendanceEmps.FirstOrDefault(e => e.SystemEmployeeId == userEmployeeId);
-        return await _attendanceRepository.GetReportAsync(myAttendanceEmp?.EmployeeId, request.StartDate, request.EndDate, null);
+        // 无任何有效目标 → 空结果（安全默认）
+        return Array.Empty<AttendanceReport>();
     }
 
     public async Task<IEnumerable<AttendanceEmployee>> GetEmployeesAsync(long? userId = null)
@@ -80,36 +83,22 @@ public class AttendanceService : IAttendanceService
         if (!userId.HasValue)
             return await _attendanceRepository.GetEmployeesAsync(null);
 
-        var (scope, userEmployeeId) = await GetEffectiveAttendanceScopeAsync(userId.Value);
-        if (scope == DataScope.ALL)
+        var result = await _dataPermissionContext.ResolveAsync(userId.Value, "attendance");
+        if (result.IsAll)
             return await _attendanceRepository.GetEmployeesAsync(null);
 
-        if (scope == DataScope.DEPARTMENT)
+        // 部门范围：按部门集合过滤
+        if (result.DepartmentIds is { Count: > 0 })
+            return await _attendanceRepository.GetEmployeesAsync(result.DepartmentIds.ToArray());
+
+        // 员工范围（SELF / CUSTOM-员工）：按系统员工集合一次性下推过滤（P2 修复：原全量拉取后内存过滤）
+        if (result.EmployeeIds is { Count: > 0 })
         {
-            var employee = await _employeeRepository.GetByIdAsync(userEmployeeId ?? 0);
-            return await _attendanceRepository.GetEmployeesAsync(employee?.DepartmentId);
+            return await _attendanceRepository.GetEmployeesAsync(null, result.EmployeeIds.ToArray());
         }
 
-        // 普通员工 — 只返回本人
-        var allEmps = await _attendanceRepository.GetEmployeesAsync(null);
-        return allEmps.Where(e => e.SystemEmployeeId == userEmployeeId);
-    }
-
-    /// <summary>获取当前用户对考勤模块的有效数据权限范围</summary>
-    private async Task<(DataScope? Scope, long? UserEmployeeId)> GetEffectiveAttendanceScopeAsync(long userId)
-    {
-        var user = await _userRepository.GetWithRolesAsync(userId);
-        if (user == null) return (null, null);
-
-        DataScope? effectiveScope = null;
-        foreach (var role in user.Roles)
-        {
-            var scope = await _dataPermissionService.GetDataScopeAsync(role.Id, "attendance");
-            if (scope == DataScope.ALL) { effectiveScope = DataScope.ALL; break; }
-            if (scope == DataScope.DEPARTMENT && effectiveScope == null) effectiveScope = DataScope.DEPARTMENT;
-        }
-
-        return (effectiveScope, user.EmployeeId);
+        // 无任何有效目标 → 空结果（安全默认）
+        return Array.Empty<AttendanceEmployee>();
     }
 
     public async Task<bool> UpdateEmployeeAsync(AttendanceEmployee entity, long operatorId)
@@ -152,6 +141,10 @@ public class AttendanceService : IAttendanceService
 
     public async Task<(bool Success, string Message)> CreateRecordAsync(AttendanceRecord record, long operatorId)
     {
+        // 写操作数据权限（防回归：勿移除）——除考勤管理员（attendance 数据权限 ALL）外，
+        // 不允许对非本部门/非本人的考勤记录写数据（用户确认：仅考勤管理员可跨部门）
+        if (!await CanWriteEmployeeRecordsAsync(record.EmployeeId, operatorId))
+            return (false, "无权限操作该员工的考勤记录");
         record.CreatedBy = operatorId;
         record.UpdatedBy = operatorId;
         await _attendanceRepository.AddRecordAsync(record);
@@ -166,6 +159,9 @@ public class AttendanceService : IAttendanceService
 
     public async Task<(bool Success, string Message)> UpdateRecordAsync(AttendanceRecord record, long operatorId)
     {
+        // 写操作数据权限（防回归：勿移除）
+        if (!await CanWriteEmployeeRecordsAsync(record.EmployeeId, operatorId))
+            return (false, "无权限操作该员工的考勤记录");
         record.UpdatedBy = operatorId;
         await _attendanceRepository.UpdateRecordAsync(record);
         return (true, "更新成功");
@@ -173,8 +169,50 @@ public class AttendanceService : IAttendanceService
 
     public async Task<(bool Success, string Message)> DeleteRecordAsync(long id, long operatorId)
     {
+        // 写操作数据权限（防回归：勿移除）——删除前先取记录归属员工再校验
+        var rec = await _attendanceRepository.GetRecordByIdAsync(id);
+        if (rec != null && !await CanWriteEmployeeRecordsAsync(rec.EmployeeId, operatorId))
+            return (false, "无权限操作该员工的考勤记录");
         await _attendanceRepository.DeleteRecordAsync(id);
         return (true, "删除成功");
+    }
+
+    /// <summary>
+    /// 写考勤记录数据权限：attendance 模块解析结果 ALL（含考勤管理员）→ 放行；
+    /// DEPARTMENT/CUSTOM/SELF → 目标员工（考勤员工 id）须落在可见范围。
+    /// 判定方式：考勤员工 → system_employee_id → sys_employees.department_id，
+    /// 分别比对可见部门、可见员工 id 集合。
+    /// </summary>
+    private async Task<bool> CanWriteEmployeeRecordsAsync(long attendanceEmployeeId, long userId)
+    {
+        try
+        {
+            var result = await _dataPermissionContext.ResolveAsync(userId, "attendance");
+            if (result.IsAll) return true;
+
+            var sysEmpId = await _attendanceRepository.GetSystemEmployeeIdAsync(attendanceEmployeeId);
+            if (sysEmpId == null || sysEmpId.Value <= 0)
+                return false; // 员工未映射系统员工 → 无可见归属，拒绝
+
+            // SELF / CUSTOM 员工集合：系统员工 id 直接比对
+            if (result.EmployeeIds is { Count: > 0 })
+                return result.EmployeeIds.Contains(sysEmpId.Value);
+
+            // 部门集合：查该员工的部门后比对
+            if (result.DepartmentIds is { Count: > 0 })
+            {
+                var emp = await _employeeRepository.GetByIdAsync(sysEmpId.Value);
+                return emp?.DepartmentId != null && result.DepartmentIds.Contains(emp.DepartmentId.Value);
+            }
+
+            return false; // DENY / 其它
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[Attendance] 写权限校验异常，默认拒绝: employeeId={EmployeeId}, userId={UserId}",
+                attendanceEmployeeId, userId);
+            return false;
+        }
     }
 
     public async Task<IEnumerable<AttendanceDayType>> GetDayTypesAsync()
@@ -281,7 +319,7 @@ public class AttendanceService : IAttendanceService
         await _attendanceRepository.AddEventAsync(entity);
         var record = await _attendanceRepository.GetRecordByIdAsync(entity.RecordId);
         if (record != null)
-            await _calcService.ReCalculateOneDayAsync(record.EmployeeId, record.SDate, record.Id);
+            await _calcService.ReCalculateOneDayAsync(record.EmployeeId, record.SDate.ToDateTime(TimeOnly.MinValue), record.Id);
         return (true, "创建成功");
     }
 
@@ -291,7 +329,7 @@ public class AttendanceService : IAttendanceService
         await _attendanceRepository.UpdateEventAsync(entity);
         var record = await _attendanceRepository.GetRecordByIdAsync(entity.RecordId);
         if (record != null)
-            await _calcService.ReCalculateOneDayAsync(record.EmployeeId, record.SDate, record.Id);
+            await _calcService.ReCalculateOneDayAsync(record.EmployeeId, record.SDate.ToDateTime(TimeOnly.MinValue), record.Id);
         return (true, "更新成功");
     }
 
@@ -303,7 +341,7 @@ public class AttendanceService : IAttendanceService
         await _attendanceRepository.DeleteEventAsync(id);
         var record = await _attendanceRepository.GetRecordByIdAsync(eventEntity.RecordId);
         if (record != null)
-            await _calcService.ReCalculateOneDayAsync(record.EmployeeId, record.SDate, record.Id);
+            await _calcService.ReCalculateOneDayAsync(record.EmployeeId, record.SDate.ToDateTime(TimeOnly.MinValue), record.Id);
         return (true, "删除成功");
     }
 
@@ -483,13 +521,15 @@ public class AttendanceService : IAttendanceService
             throw new ArgumentException("必须指定员工ID");
 
         // 根据数据权限范围决定导入权限
-        var (scope, userEmployeeId) = await GetEffectiveAttendanceScopeAsync(operatorId);
-        if (scope != DataScope.ALL && scope != DataScope.DEPARTMENT)
+        var dpResult = await _dataPermissionContext.ResolveAsync(operatorId, "attendance");
+        if (!dpResult.IsAll && dpResult.DepartmentIds is not { Count: > 0 })
         {
-            // 普通员工只能导入自己的考勤数据 — 需将系统 EmployeeId 转为考勤 EmployeeId
-            if (!userEmployeeId.HasValue)
+            // 非全部/非部门范围（SELF / CUSTOM-员工）：仅允许导入本人数据
+            if (dpResult.UserEmployeeId is not { } myEmpId)
                 throw new UnauthorizedAccessException("当前用户未关联员工，无法导入考勤");
-            var myAttendanceEmps = await _attendanceRepository.GetEmployeeBySystemEmployeeIdAsync(userEmployeeId.Value);
+            if (dpResult.EmployeeIds is { Count: > 0 } && !dpResult.EmployeeIds.Contains(myEmpId))
+                throw new UnauthorizedAccessException("无权导入该员工的考勤数据");
+            var myAttendanceEmps = await _attendanceRepository.GetEmployeeBySystemEmployeeIdAsync(myEmpId);
             var myAttendanceEmp = myAttendanceEmps.FirstOrDefault();
             if (myAttendanceEmp == null)
                 throw new UnauthorizedAccessException("未找到当前用户的考勤员工信息");

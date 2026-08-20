@@ -59,7 +59,9 @@ const loading = ref(false)
 const submitting = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
-const list = ref<any[]>([])
+// Q2-any 收敛：行接口（字段按模板使用抽取）
+interface SchemeClassRow { id: number; className: string; periods: number; classPeriods: number; classDescription?: string }
+const list = ref<SchemeClassRow[]>([])
 const formRef = ref<FormInstance>()
 const initForm = () => ({ id: 0, className: '', periods: 1, classPeriods: 1, classDescription: '' })
 const form = ref<any>(initForm())

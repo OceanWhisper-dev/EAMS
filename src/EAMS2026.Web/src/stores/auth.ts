@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import request from '@/utils/request'
+import request, { api, type ApiResult } from '@/utils/request'
 import { useTabsStore } from './tabs'
 
 /** 登录接口返回数据格式 */
@@ -12,6 +12,19 @@ interface LoginResponse {
   roles: string[]
   permissions: string[]
   forceChangePassword: boolean
+}
+
+/** 动态菜单节点（与后端 PermissionDto 对齐） */
+export interface MenuNode {
+  id: number
+  name: string
+  code: string
+  type: string
+  parentId?: number | null
+  path?: string | null
+  icon?: string | null
+  sortOrder: number
+  children?: MenuNode[]
 }
 
 /**
@@ -40,9 +53,21 @@ export const useAuthStore = defineStore('auth', () => {
   const username = ref(localStorage.getItem('username') || '')
   const employeeName = ref(localStorage.getItem('employeeName') || '')
   const userId = ref(Number(localStorage.getItem('userId') || 0))
-  const roles = ref<string[]>(JSON.parse(localStorage.getItem('roles') || '[]'))
-  const permissions = ref<string[]>(JSON.parse(localStorage.getItem('permissions') || '[]'))
+  // localStorage 可能被污染/损坏，解析失败时回退空数组，避免应用白屏
+  function readJsonArray(key: string): string[] {
+    try {
+      const raw = localStorage.getItem(key)
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  }
+  const roles = ref<string[]>(readJsonArray('roles'))
+  const permissions = ref<string[]>(readJsonArray('permissions'))
   const forceChangePassword = ref(localStorage.getItem('forceChangePassword') === 'true')
+  /** 动态菜单树（登录后 /api/my-menu 拉取，super_admin 返回全部） */
+  const menus = ref<MenuNode[]>([])
 
   // ==================== 计算属性 ====================
   const isLoggedIn = computed(() => !!token.value)
@@ -64,11 +89,11 @@ export const useAuthStore = defineStore('auth', () => {
   async function login(loginData: { username: string; password: string }) {
     // 登录前清空旧会话的标签页，避免新用户看到旧标签
     useTabsStore().reset()
-    const res = await request.post<LoginResponse>('/auth/login', loginData)
-    // ⚠️ 修复警示：拦截器返回 { success, data, message } 包装，必须取 res.data 才是登录响应本体。
-    // 曾误改为 `res as unknown as LoginResponse`（把包装整体当数据），导致 token 取到 undefined、登录后不跳转，已回退修复。
-    // 此处勿再改回整体断言写法。
-    const data = res.data
+    // C7 修复：类型化请求返回 { success, data, message } 包装（ApiResult），
+    // 而非 LoginResponse 本体——原 `request.post<LoginResponse>` 类型误导，
+    // 曾致后续维护者把整个包装当数据断言，token 取到 undefined 登录不跳转。
+    const res = await api.post<ApiResult<LoginResponse>>('/auth/login', loginData)
+    const data = res.data!
     token.value = data.token
     username.value = data.username
     employeeName.value = data.employeeName || ''
@@ -85,7 +110,27 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem('roles', JSON.stringify(data.roles || []))
     localStorage.setItem('permissions', JSON.stringify(data.permissions || []))
     localStorage.setItem('forceChangePassword', String(data.forceChangePassword || false))
+
+    // 拉取动态菜单树
+    await loadMenus()
     return data
+  }
+
+  /**
+   * 拉取当前用户的动态菜单树（GET /api/my-menu）。
+   * super_admin 返回全部菜单，其他用户返回按权限过滤后的菜单树。
+   */
+  async function loadMenus() {
+    if (!token.value) {
+      menus.value = []
+      return
+    }
+    try {
+      const res = await request.get<any>('/my-menu')
+      menus.value = res.data || []
+    } catch {
+      menus.value = []
+    }
   }
 
   /**
@@ -132,9 +177,11 @@ export const useAuthStore = defineStore('auth', () => {
     roles,
     permissions,
     forceChangePassword,
+    menus,
     isLoggedIn,
     isAdmin,
     login,
+    loadMenus,
     clearForceChange,
     hasPermission,
     logout

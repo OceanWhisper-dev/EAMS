@@ -85,7 +85,7 @@ async function loadSignTypes() {
       filterTypeCode.value = signTypes.value[0].templateCode
       await loadTemplates()
     }
-  } catch { /* */ }
+  } catch (e: any) { console.error('加载签呈类型失败:', e) }
 }
 
 async function loadTemplates() {
@@ -155,7 +155,8 @@ async function importFromDisplay() {
       .replace(/\{\{\s*\$index\s*\}\}/g, '')
       .replace(/\{\{\s*col\.\w+\s*\}\}/g, '')
       .replace(/\{\{\s*row\.\w+\s*\}\}/g, '')
-      // 10. 清理 v-else 残留标签属性
+      // 10. 清理 v-else 残留标签属性（防回归：先处理 v-else-if 再处理 v-else，避免误伤）
+      .replace(/\sv-else-if="[^"]*"/g, '')
       .replace(/\sv-else/g, '')
       // 11. 清理多余空行
       .replace(/\n{4,}/g, '\n\n\n')

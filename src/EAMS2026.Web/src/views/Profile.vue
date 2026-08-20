@@ -113,7 +113,17 @@ const pwdRules = computed(() => {
   const rules: FormRules = {
     newPassword: [
       { required: true, message: '请输入新密码' },
-      { min: 3, message: '新密码长度不能少于3位', trigger: 'blur' }
+      { min: 8, message: '新密码长度不能少于8位', trigger: 'blur' },
+      {
+        validator: (_: any, value: string, callback: Function) => {
+          if (value && (!/[a-zA-Z]/.test(value) || !/[0-9]/.test(value))) {
+            callback(new Error('新密码必须同时包含字母和数字'))
+          } else {
+            callback()
+          }
+        },
+        trigger: 'blur'
+      }
     ],
     confirmPassword: [
       { required: true, message: '请再次输入新密码' },

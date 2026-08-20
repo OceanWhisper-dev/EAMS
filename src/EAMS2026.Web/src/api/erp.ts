@@ -184,6 +184,10 @@ export const vouchModifyApi = {
     operatorId?: number
     from?: string
     to?: string
+    vouchCode?: string
+    fieldName?: string
+    newValue?: string
+    oldValue?: string
     page?: number
     pageSize?: number
   }): Promise<ApiResult<PagedResult<VouchModifyLog>>> {
@@ -193,5 +197,42 @@ export const vouchModifyApi = {
   // 业务员
   getSalespersons(): Promise<ApiResult<{ code: string; name: string }[]>> {
     return api.get('/erp/vouch-modify/salespersons')
+  }
+}
+
+// ==================== 发货单删除保护 ====================
+
+export interface DelDispatchStatus {
+  triggerExists: boolean
+  isProtectionEnabled: boolean
+  database: string
+  triggerName: string
+  errorMessage?: string | null
+}
+
+export interface DelDispatchPreview {
+  targetProtectionEnabled: boolean
+  currentProtectionEnabled: boolean
+  changedCount: number
+  changedLines: string[]
+  summary: string
+}
+
+export const delDispatchApi = {
+  /** 获取发货单删除保护状态 */
+  getStatus(): Promise<ApiResult<DelDispatchStatus>> {
+    return api.get('/erp/del-dispatch/status')
+  },
+  /** 预览切换（不执行） */
+  previewToggle(enableProtection: boolean): Promise<ApiResult<DelDispatchPreview>> {
+    return api.post('/erp/del-dispatch/preview-toggle', { enableProtection })
+  },
+  /** 执行切换 */
+  toggle(enableProtection: boolean): Promise<ApiResult<string>> {
+    return api.post('/erp/del-dispatch/toggle', { enableProtection })
+  },
+  /** 一键创建触发器 */
+  createTrigger(): Promise<ApiResult<string>> {
+    return api.post('/erp/del-dispatch/create-trigger')
   }
 }

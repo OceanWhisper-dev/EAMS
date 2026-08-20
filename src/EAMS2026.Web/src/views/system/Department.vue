@@ -58,18 +58,19 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
-import { departmentApi, importExportApi, printApi, downloadBlob } from '@/api/system'
+import { departmentApi, importExportApi, printApi, downloadBlob, type DepartmentData } from '@/api/system'
 import { openPrintWindow, flattenTree } from '@/utils/print'
 
 const loading = ref(false)
 const submitting = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
-const treeData = ref<any[]>([])
+// Q2-any 收敛：树数据/表单使用已有接口类型
+const treeData = ref<DepartmentData[]>([])
 const formRef = ref<FormInstance>()
 
 const initForm = () => ({ id: 0, name: '', code: '', parentId: null, sortOrder: 0, status: true })
-const form = ref<any>(initForm())
+const form = ref(initForm())
 const rules: FormRules = {
   name: [{ required: true, message: '请输入部门名称' }],
   code: [{ required: true, message: '请输入部门编码' }]
@@ -143,6 +144,8 @@ async function handlePrint() {
   ], flatData)
 }
 
+// C6 例外说明：部门导入包含"发现重复→二次确认是否覆盖"的独立交互，
+// 与 useCrudOperations 封装的"先选模式再导入"不同，故保留本地实现（勿按通用模式迁移）。
 async function handleImport() {
   const input = document.createElement('input')
   input.type = 'file'

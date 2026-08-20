@@ -89,7 +89,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
-import { userApi, roleApi, employeeApi, importExportApi, downloadBlob } from '@/api/system'
+import { userApi, roleApi, employeeApi, importExportApi, downloadBlob, type UserData, type RoleData, type EmployeeData } from '@/api/system'
 import { openPrintWindow } from '@/utils/print'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/date'
@@ -100,16 +100,30 @@ const authStore = useAuthStore()
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const showDeleted = ref(false)
-const list = ref<any[]>([])
-const allRoles = ref<any[]>([])
-const allEmployees = ref<any[]>([])
+// Q2-any 收敛：列表/下拉使用已有接口类型替代 ref<any>
+const list = ref<UserData[]>([])
+const allRoles = ref<RoleData[]>([])
+const allEmployees = ref<EmployeeData[]>([])
 const formRef = ref<FormInstance>()
 
 const initForm = () => ({ id: 0, username: '', passwordHash: '', employeeId: null, roleIds: [] as number[], status: true })
-const form = ref<any>(initForm())
+const form = ref(initForm())
 const rules: FormRules = {
   username: [{ required: true, message: '请输入用户名' }],
-  passwordHash: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+  passwordHash: [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 8, message: '密码长度不能少于8位', trigger: 'blur' },
+    {
+      validator: (_: any, value: string, callback: Function) => {
+        if (value && (!/[a-zA-Z]/.test(value) || !/[0-9]/.test(value))) {
+          callback(new Error('密码必须同时包含字母和数字'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
+  ]
 }
 
 function tableRowClassName({ row }: { row: any }) {
@@ -144,6 +158,7 @@ function handleEdit(row: any) {
   form.value = {
     id: row.id,
     username: row.username,
+    passwordHash: '', // 编辑时保持空，不重置密码
     employeeId: row.employeeId ?? null,
     roleIds: (row.roles || []).map((r: any) => r.id),
     status: row.status
@@ -195,9 +210,9 @@ async function handleSubmit() {
   try {
     if (isEdit.value) {
       await userApi.update({ id: form.value.id, username: form.value.username, employeeId: form.value.employeeId, status: form.value.status })
-      if (form.value.roleIds.length > 0) {
-        await userApi.assignRoles(form.value.id, form.value.roleIds)
-      }
+      // B3 修复：始终调用 assignRoles（后端先 DELETE 再 INSERT，空数组即清空全部角色），
+      // 原来仅 roleIds.length>0 才调用，清空角色保存后旧角色残留
+      await userApi.assignRoles(form.value.id, form.value.roleIds)
       ElMessage.success('更新成功')
     } else {
       const res: any = await userApi.create({ username: form.value.username, passwordHash: form.value.passwordHash, employeeId: form.value.employeeId, status: form.value.status })

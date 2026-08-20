@@ -1,6 +1,6 @@
 # 数据库实体定义
 
-> 属于：01-developer | 类型：version-locked | 文档版本：v0.5.2026.0730
+> 属于：01-developer | 类型：version-locked | 文档版本：v0.6.2026.0820
 
 ---
 
@@ -193,3 +193,75 @@
 | erp_rpt_table_view_share | 表格视图分享 |
 | erp_settings_datasource | ERP 数据源设置 |
 | erp_settings_salesperson | ERP 业务员映射设置 |
+
+> **表名前缀说明（v0.6 整理）**：系统管理表实际表名带 `sys_` 前缀且为复数（`sys_departments`、`sys_employees`、`sys_users`、`sys_roles`、`sys_permissions`、`sys_role_permissions`、`sys_user_roles`、`sys_dict_types`、`sys_dict_items`、`sys_messages`、`sys_operation_logs`、`sys_data_permission_rules`）；考勤表为复数（`attendance_day_types` 等）。上文为阅读方便省略前缀，以 `src/EAMS2026.Infrastructure/Migrations/schema/*.sql` 中的实际 DDL 为准。
+
+## 4. OA 签呈表
+
+### oa_sign_form（签呈主表）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| form_no | VARCHAR(50) | 签呈编号（按规则自动生成） |
+| title | VARCHAR(200) NOT NULL | 签呈标题 |
+| content | TEXT | 签呈内容 |
+| template_id | BIGINT → oa_sign_form_template.id | 关联模板 |
+| applicant_id | BIGINT → sys_users.id | 申请人 |
+| status | VARCHAR(20) | 状态（draft/pending/approved/rejected/cancelled） |
+| amount | NUMERIC(18,2) | 涉及金额 |
+| submit_at | TIMESTAMP | 提交时间 |
+| approved_at | TIMESTAMP | 审批完成时间 |
+| is_deleted | BOOLEAN DEFAULT FALSE | 软删除标记 |
+
+### oa_sign_form_template（签呈模板）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | BIGSERIAL | 主键 |
+| template_code | VARCHAR(50) UNIQUE | 模板编码 |
+| template_name | VARCHAR(100) | 模板名称 |
+| form_schema | TEXT | 动态表单 JSON 结构 |
+| inline_html | TEXT | 内联 HTML（可视化模板） |
+| is_active | BOOLEAN DEFAULT TRUE | 是否启用 |
+| is_deleted | BOOLEAN DEFAULT FALSE | 软删除标记 |
+
+### 其它 OA 表
+
+| 表名 | 说明 |
+|------|------|
+| oa_sign_form_flow | 签呈审批流节点 |
+| oa_sign_form_attachment | 签呈附件 |
+| oa_sign_form_erp_link | 签呈-ERP 关联 |
+| oa_sign_form_contact_mapping | 签呈联系人映射 |
+| oa_sign_form_no_counter | 签呈编号计数器 |
+| oa_sign_company_code_counter | 公司编码计数器 |
+| oa_print_template | 打印模板 |
+| oa_print_log | 打印日志 |
+
+## 5. 税票管理表
+
+| 表名 | 说明 |
+|------|------|
+| erp_tax_bill_main | 税票主表（数电票头） |
+| erp_tax_bill_detail | 税票明细表 |
+| erp_tax_batch | 批量开票批次 |
+| erp_tax_batch_detail | 批量开票明细 |
+| erp_tax_batch_result | 批量开票结果 |
+| erp_tax_ref_erp | 税票-ERP 单据核销关联 |
+| erp_tax_verification_main | 核销主表 |
+| erp_tax_verification_detail | 核销明细表 |
+| erp_tax_field_dict | 税票字段字典 |
+| erp_tax_template | 税票模板 |
+| erp_tax_template_column_map | 模板列映射 |
+| tax_customer_info | 客户信息（税票） |
+| tax_goods_tax_code | 商品税收分类编码 |
+
+## 6. 考勤补充表（钉钉/HWATT 同步）
+
+| 表名 | 说明 |
+|------|------|
+| attendance_dingtalk_employees | 钉钉员工映射 |
+| attendance_dingtalk_card_records | 钉钉打卡记录 |
+| attendance_hwatt_employees | HWATT 员工映射 |
+| attendance_hwatt_card_records | HWATT 打卡记录 |

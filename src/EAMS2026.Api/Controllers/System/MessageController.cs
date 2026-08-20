@@ -30,15 +30,16 @@ public class MessageController : BaseController
     public async Task<IActionResult> GetReceived([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
         var (messages, unreadCount) = await _messageService.GetReceivedAsync(GetUserId(), page, pageSize);
-        return Success(new { messages, unreadCount });
+        var total = await _messageService.GetReceivedCountAsync(GetUserId());
+        return Success(new { messages, unreadCount, total });
     }
 
     [Authorize(Policy = "message")]
     [HttpGet("sent")]
     public async Task<IActionResult> GetSent([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
-        var (messages, _) = await _messageService.GetSentAsync(GetUserId(), page, pageSize);
-        return Success(messages);
+        var (messages, total) = await _messageService.GetSentAsync(GetUserId(), page, pageSize);
+        return Success(new { messages, total });
     }
 
     [HttpGet("unread-count")]
@@ -52,7 +53,8 @@ public class MessageController : BaseController
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(long id)
     {
-        var data = await _messageService.GetByIdAsync(id);
+        // S-IDOR 修复：传当前用户校验接收者/发送者归属，防读取他人消息
+        var data = await _messageService.GetByIdAsync(id, GetUserId());
         if (data == null)
             return NotFound("消息不存在");
         return Success(data);
@@ -62,7 +64,8 @@ public class MessageController : BaseController
     [HttpGet("{id}/conversation")]
     public async Task<IActionResult> GetConversation(long id)
     {
-        var data = await _messageService.GetConversationAsync(id);
+        // S-IDOR 修复：传当前用户，会话仅限参与方可见
+        var data = await _messageService.GetConversationAsync(id, GetUserId());
         return Success(data);
     }
 

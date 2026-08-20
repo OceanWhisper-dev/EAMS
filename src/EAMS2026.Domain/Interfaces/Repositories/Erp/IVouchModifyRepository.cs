@@ -20,8 +20,23 @@ public interface IVouchModifyRepository
     /// <summary>按单号查询发货单详情</summary>
     Task<DispatchDto?> GetDispatchByCodeAsync(string dlcode);
 
+    /// <summary>按ID查询销售订单编码 (cSOCode)</summary>
+    Task<string?> GetOrderCodeAsync(int soid);
+
+    /// <summary>按ID查询发货单编码 (cDLCode)</summary>
+    Task<string?> GetDispatchCodeAsync(int dlid);
+
     /// <summary>修改订单客户</summary>
     Task<bool> UpdateOrderCustomerAsync(int soid, string newCusCode, string newCusName);
+
+    /// <summary>
+    /// 修改订单客户并同步修改关联发货单客户（B-R2 修复：同一 U8 SQL Server 事务内执行）。
+    /// 原实现为订单与各发货单独立连接、独立提交，中途失败会部分成功造成 U8 数据不一致；
+    /// 此方法将"订单 + 全部未审核发货单"放入一个事务，任一失败则整体回滚。
+    /// </summary>
+    /// <returns>(订单是否成功, 跳过的发货单ID(已审核), 失败的发货单ID)</returns>
+    Task<(bool OrderSuccess, List<int> SkippedDispatchIds, List<int> FailedDispatchIds)>
+        UpdateOrderCustomerWithDispatchesAsync(int soid, string newCusCode, string newCusName, IEnumerable<int> dispatchIds);
 
     /// <summary>修改发货单客户</summary>
     Task<bool> UpdateDispatchCustomerAsync(int dlid, string newCusCode, string newCusName);

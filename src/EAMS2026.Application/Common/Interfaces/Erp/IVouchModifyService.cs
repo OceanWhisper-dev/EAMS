@@ -11,9 +11,9 @@ namespace EAMS2026.Application.Common.Interfaces.Erp;
 public interface IVouchModifyService
 {
     // 查询
-    Task<PagedResult<OrderDto>> QueryOrdersAsync(VouchQueryParam param);
-    Task<PagedResult<DispatchDto>> QueryDispatchesAsync(VouchQueryParam param);
-    Task<PagedResult<UnverifiedDispatchRow>> QueryUnverifiedDispatchesAsync(VouchQueryParam param);
+    Task<PagedResult<OrderDto>> QueryOrdersAsync(VouchQueryParam param, long? userId = null);
+    Task<PagedResult<DispatchDto>> QueryDispatchesAsync(VouchQueryParam param, long? userId = null);
+    Task<PagedResult<UnverifiedDispatchRow>> QueryUnverifiedDispatchesAsync(VouchQueryParam param, long? userId = null);
     Task<DispatchDto?> GetDispatchByCodeAsync(string dlcode);
 
     // 修改
@@ -30,7 +30,7 @@ public interface IVouchModifyService
     Task<bool> HasVerifiedDispatchesAsync(int soid);
 
     // 日志查询
-    Task<PagedResult<VouchModifyLog>> QueryLogsAsync(string? vouchType, long? operatorId, DateTime? from, DateTime? to, int page, int pageSize);
+    Task<PagedResult<VouchModifyLog>> QueryLogsAsync(string? vouchType, long? operatorId, DateTime? from, DateTime? to, string? vouchCode, string? fieldName, string? newValue, string? oldValue, int page, int pageSize, long? userId = null);
 
     // 业务员
     /// <summary>获取业务员列表（从U8 ERP）</summary>

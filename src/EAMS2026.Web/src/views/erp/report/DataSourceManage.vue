@@ -60,28 +60,9 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { erpSettingsApi } from '@/api/erpSettings'
+import { erpSettingsApi, type DataSourceDto } from '@/api/erpSettings'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import DataSourceDialog from './components/DataSourceDialog.vue'
-
-/** 统一 API 响应格式 */
-interface ApiResponse<T> {
-  success: boolean
-  data: T
-  message?: string
-}
-
-/** 数据源 DTO */
-interface DataSourceDto {
-  id: number
-  name: string
-  displayName: string
-  dbType: string
-  connectionString: string
-  description?: string
-  sortOrder: number
-  isEnabled: boolean
-}
 
 const loading = ref(false)
 const dataSources = ref<DataSourceDto[]>([])
@@ -125,7 +106,7 @@ onMounted(() => {
 async function loadData() {
   loading.value = true
   try {
-    const res = await erpSettingsApi.getDataSources() as unknown as ApiResponse<DataSourceDto[]>
+    const res = await erpSettingsApi.getDataSources()
     dataSources.value = res.data || []
     currentPage.value = 1
   } finally {
@@ -166,9 +147,10 @@ async function handleDelete(row: DataSourceDto) {
 async function handleTest(row: DataSourceDto) {
   try {
     await erpSettingsApi.testDataSource({
+      id: row.id,  // 传 id 让后端用库中真实连接串测试（列表返回的是掩码串）
       dbType: row.dbType,
       connectionString: row.connectionString
-    }) as unknown as ApiResponse<unknown>
+    })
     ElMessage.success('连接成功')
   } catch (e: unknown) {
     const axiosErr = e as { response?: { data?: { message?: string } }; message?: string }

@@ -164,10 +164,14 @@ async function loadLayout(code: string) {
     errorHint.value = result.error || ''
     // 注入 CSS
     injectStyles(code, result.css)
-    // 加载字段标签（inline 模式仍尝试加载，失败静默）
-    await loadFieldsConfig(code)
-    // 加载联系人选项（TO/ATT/CC 下拉）
-    await loadContacts()
+    // 导入预览（inlineHtml 模式）只按导入文件自身内容渲染：
+    // 不加载数据库的字段标签/联系人，避免预览被当前环境库配置"带偏"（两端预览保持一致）
+    if (!props.inlineHtml) {
+      // 加载字段标签（DB 模式，失败静默）
+      await loadFieldsConfig(code)
+      // 加载联系人选项（TO/ATT/CC 下拉）
+      await loadContacts()
+    }
   } catch (e: any) {
     console.error('[DynamicFormRenderer] load error:', e)
     errorHint.value = '模板加载异常：' + (e?.message || '')

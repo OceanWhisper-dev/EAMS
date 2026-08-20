@@ -4,20 +4,24 @@
 .DESCRIPTION
     自动读取项目版本号，执行 dotnet publish + npm run build + pg_dump，
     将产物整理到 publish/v{版本号}_{YYYYMMDD-HHMM}/ 目录，生成 README.txt。
-.PARAMETER SkipBuild
-    跳过构建（仅打包已有产物）
+.PARAMETER SkipBackend
+    跳过后端构建（仅打包已有后端产物）
+.PARAMETER SkipFrontend
+    跳过前端构建（仅打包已有前端产物）
 .PARAMETER SkipDatabase
     跳过数据库备份
 .PARAMETER PgPassword
     PostgreSQL 密码，默认 postgres
 .EXAMPLE
     .\scripts\publish.ps1
-    .\scripts\publish.ps1 -SkipBuild
+    .\scripts\publish.ps1 -SkipBackend
+    .\scripts\publish.ps1 -SkipFrontend
     .\scripts\publish.ps1 -SkipDatabase
 #>
 
 param(
-    [switch]$SkipBuild,
+    [switch]$SkipBackend,
+    [switch]$SkipFrontend,
     [switch]$SkipDatabase,
     [string]$PgPassword = "postgres"
 )
@@ -96,7 +100,7 @@ Write-Host ""
 # ================================================================
 #  2. Build Backend API
 # ================================================================
-if (-not $SkipBuild) {
+if (-not $SkipBackend) {
     Write-Step "[1/4] Building backend API..." "HEADER"
 
     $apiOut = Join-Path $publishDir "api"
@@ -109,13 +113,13 @@ if (-not $SkipBuild) {
     }
     Write-Step "  Backend build done" "OK"
 } else {
-    Write-Step "[1/4] Skipped backend build (-SkipBuild)" "WARN"
+    Write-Step "[1/4] Skipped backend build (-SkipBackend)" "WARN"
 }
 
 # ================================================================
 #  3. Build Frontend Web
 # ================================================================
-if (-not $SkipBuild) {
+if (-not $SkipFrontend) {
     Write-Step "[2/4] Building frontend Web..." "HEADER"
 
     $env:Path = "$nodePath;$env:Path"
@@ -130,7 +134,7 @@ if (-not $SkipBuild) {
     }
     Write-Step "  Frontend build done" "OK"
 } else {
-    Write-Step "[2/4] Skipped frontend build (-SkipBuild)" "WARN"
+    Write-Step "[2/4] Skipped frontend build (-SkipFrontend)" "WARN"
 }
 
 # ================================================================
@@ -258,8 +262,8 @@ $readmeLines = @(
     "",
     "   Fresh deploy (structure only):",
     "     createdb -h localhost -U postgres eams2026",
-    "     psql -h localhost -U postgres -d eams2026 -f database/001_InitialSchema.sql",
-    "     ...(run all sql files in numeric order)",
+    "     psql -h localhost -U postgres -d eams2026 -f database/001_System_Schema.sql",
+    "     ...(run all sql files in numeric order, Schema before Data)",
     "",
     "2. Backend",
     "   Edit api/appsettings.json connection string",

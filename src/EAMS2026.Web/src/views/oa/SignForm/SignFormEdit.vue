@@ -47,6 +47,9 @@
 </template>
 
 <script setup lang="ts">
+// R6 修复：显式声明组件名，保证 keep-alive include 按组件名匹配稳定
+// （SignFormCreate 与 SignFormEdit 两个路由共用本组件，文件名推断名不可依赖）
+defineOptions({ name: 'SignFormEdit' })
 import { ref, reactive, watch, onMounted, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -116,7 +119,7 @@ async function searchRef() {
       const res = await signFormApi.queryCustomers(kw)
       refList.value = res.data || []
     }
-  } catch { /* */ }
+  } catch (e: any) { console.error('参照数据查询失败:', e) }
   finally { refLoading.value = false }
 }
 
@@ -146,7 +149,7 @@ async function handleRefEnter(keyword: string) {
       refList.value = list
       refPickerVisible.value = true
     }
-  } catch { /* */ }
+  } catch (e: any) { console.error('参照查询失败:', e) }
   finally { refLoading.value = false }
 }
 
@@ -205,13 +208,14 @@ async function handleSave() {
       proposerId: authStore.userId || 0,
       proposerName: authStore.employeeName || ''
     }
-    console.log('[handleSave] payload.contentData:', payload.contentData)
 
     if (isEdit.value) {
       const id = Number(route.params.id)
+      // B4 修复：编辑分支与新建分支统一使用 saveData 清洗后的内容，
+      // 原编辑分支直接 JSON.stringify(contentData.value) 会把 `_` 前缀内部字段入库
       await signFormApi.update(id, {
         title: form.title,
-        contentData: JSON.stringify(contentData.value),
+        contentData: JSON.stringify(saveData),
         companyCode: form.companyCode,
         customerInfo: contentData.value.customerInfo || '',
         receiver: contentData.value.receiver || '',
@@ -229,7 +233,10 @@ async function handleSave() {
       ElMessage.success(`签呈创建成功 (${result.data!.formNo})`)
     }
     router.push('/oa/sign-forms')
-  } catch { /* */ }
+  } catch (e: any) {
+    console.error('签呈保存失败:', e)
+    ElMessage.error('签呈保存失败: ' + (e.message || '未知错误'))
+  }
   finally { saving.value = false }
 }
 
@@ -253,7 +260,7 @@ async function loadEditData() {
     if (detail.companyCode) {
       contentData.value.companyCode = detail.companyCode
     }
-  } catch { /* */ }
+  } catch (e: any) { console.error('加载签呈数据失败:', e) }
   finally { loading.value = false }
 }
 
@@ -312,15 +319,34 @@ function resetFormData() {
       priceContinued: '否',
       aboutText: '',
       companyCode: form.companyCode || '',
+      // CC 默认值 = 当前登录用户员工姓名
+      ccList: authStore.employeeName || '',
     }
     form.templateCode = ''
     form.title = ''
     form.companyCode = ''
     form.receiver = ''
     form.attender = ''
-    form.ccList = ''
+    form.ccList = contentData.value.ccList
     generateCompanyCode()
+    // TO 默认值 = 联系人映射（receiver 类型）的第一项，异步加载不阻塞新建
+    loadDefaultReceiver()
   }
+}
+
+/** 新建签呈时：TO 默认值取联系人映射 receiver 类型的第一个映射 */
+async function loadDefaultReceiver() {
+  try {
+    const res = await signFormApi.getContactMappings('receiver')
+    const list = Array.isArray(res?.data) ? res.data : []
+    const first = list[0]
+    if (!first) return
+    const name = first.displayName || first.employeeName || first.manualName || ''
+    if (name && !contentData.value.receiver) {
+      contentData.value.receiver = name
+      form.receiver = name
+    }
+  } catch { /* 静默失败，保持默认空值 */ }
 }
 </script>
 

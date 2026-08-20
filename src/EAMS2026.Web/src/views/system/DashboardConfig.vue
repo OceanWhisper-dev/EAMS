@@ -324,7 +324,10 @@ async function handlePreview() {
     previewData.value = JSON.stringify(res.data, null, 2)
     showPreviewDialog.value = true
   } catch (e: any) {
-    ElMessage.error(e.response?.data?.message || '预览失败')
+    // C4 修复：拦截器已统一弹窗（handledByInterceptor 标记），此处仅对本地异常提示，避免重复弹窗
+    if (!(e as any)?.handledByInterceptor) {
+      ElMessage.error('预览失败')
+    }
   }
 }
 

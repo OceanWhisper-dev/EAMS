@@ -1,6 +1,6 @@
 # API 契约
 
-> 属于：05-llm | 类型：version-locked | 文档版本：v0.5.2026.0730
+> 属于：05-llm | 类型：version-locked | 文档版本：v0.6.2026.0820
 
 ---
 
@@ -77,6 +77,41 @@ Query: `format=excel`
 Response: Excel 文件（`Content-Disposition: attachment`）
 
 ---
+
+## ERP 税票 API（`/api/erp/tax-invoice`）
+
+### POST /api/erp/tax-invoice/import
+导入数电票（文件上传），返回导入结果（成功/失败明细）。权限：`erp_tax`。
+
+### GET /api/erp/tax-invoice/invoices
+税票列表（分页+过滤：发票号码/日期等）。权限：`erp_tax`。
+
+### POST /api/erp/tax-invoice/verify/batch
+批量核销：请求 `{ items: [{ taxId, erpMainId, vouchType, verification }] }`，逐条处理返回 `{ total, success, fail, errors[] }`（部分成功语义）。权限：`erp_tax`。
+
+### PUT /api/erp/tax-invoice/{id}/ref-erps/verification
+更新单条核销状态。权限：`erp_tax`。
+
+### 批量开票（`/api/erp/tax-invoice/batch`，权限 `erp_tax:batch-invoice`）
+- `GET /batch/dispatch` 可开票发货单
+- `POST /batch/create` 创建批次
+- `POST /batch/{id}/generate` 生成开票文件
+- `POST /batch/{id}/export` 导出批次
+- `POST /batch/template/upload` 上传开票模板、`POST /batch/template/{id}/mapping` 列映射、`POST /batch/template/{id}/activate` 启用模板
+
+## OA 签呈 API（`/api/oa/sign-forms`）
+
+### POST /api/oa/sign-forms
+创建签呈（草稿）。权限：`oa-signform:create`。
+
+### POST /api/oa/sign-forms/{id}/submit
+提交审批（仅草稿→审批中）。权限：`oa-signform:create`。
+
+### POST /api/oa/sign-forms/{id}/approve | /reject | /withdraw
+审批通过 / 驳回（驳回需原因）/ 撤回（仅审批前）。权限：`oa-signform:approve` / `oa-signform:create`。
+
+### GET /api/oa/sign-templates、/api/oa/print-templates、/api/oa/sign-contact-mappings
+模板/打印模板/联系人映射管理。权限：`oa-signform:template` 等。
 
 ## ⚠️ U8 ERP 数据操作安全约束（LLM 代码生成必读）
 

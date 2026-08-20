@@ -4,8 +4,8 @@ namespace EAMS2026.Domain.Interfaces.Repositories.Attendance;
 
 public interface IAttendanceRepository
 {
-    Task<IEnumerable<AttendanceReport>> GetReportAsync(long? employeeId, DateTime startDate, DateTime endDate, long? departmentId = null);
-    Task<IEnumerable<AttendanceEmployee>> GetEmployeesAsync(long? departmentId = null);
+    Task<IEnumerable<AttendanceReport>> GetReportAsync(long? employeeId, DateTime startDate, DateTime endDate, long[]? departmentIds = null, long[]? systemEmployeeIds = null);
+    Task<IEnumerable<AttendanceEmployee>> GetEmployeesAsync(long[]? departmentIds = null, long[]? systemEmployeeIds = null);
     Task<AttendanceEmployee?> GetEmployeeByIdAsync(long id);
     Task<IEnumerable<AttendanceEmployee>> GetEmployeeBySystemEmployeeIdAsync(long? systemEmployeeId);
     Task<long> AddEmployeeAsync(AttendanceEmployee entity);
@@ -23,6 +23,8 @@ public interface IAttendanceRepository
     Task<IEnumerable<AttendanceRecord>> GetRecordsAsync(long? employeeId, DateTime? startDate, DateTime? endDate, int page, int pageSize);
     Task<int> GetRecordsCountAsync(long? employeeId, DateTime? startDate, DateTime? endDate);
     Task<AttendanceRecord?> GetRecordByIdAsync(long id);
+    /// <summary>按考勤员工 id 查 system_employee_id（写记录数据权限校验用，防回归：勿移除）</summary>
+    Task<long?> GetSystemEmployeeIdAsync(long attendanceEmployeeId);
     Task<AttendanceRecord?> GetRecordByEmployeeAndDateAsync(long employeeId, DateTime sDate);
     Task<long> AddRecordAsync(AttendanceRecord record);
     Task<long> UpsertRecordAsync(AttendanceRecord record);

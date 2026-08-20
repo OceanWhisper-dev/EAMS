@@ -4,7 +4,7 @@ public class AttendanceRecord : BaseEntity
 {
     public long EmployeeId { get; set; }
     public int PeriodNo { get; set; }
-    public DateTime SDate { get; set; }
+    public DateOnly SDate { get; set; }
     public TimeSpan? BAttTime { get; set; }
     public TimeSpan? EAttTime { get; set; }
     public int? BOffset { get; set; }

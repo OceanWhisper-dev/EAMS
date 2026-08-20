@@ -53,6 +53,16 @@ public class MessageRepository : IMessageRepository
         return await conn.QueryFirstOrDefaultAsync<Message>(sql, new { Id = id });
     }
 
+    public async Task<Message?> GetByIdForUserAsync(long id, long userId)
+    {
+        // S-IDOR 修复：仅接收者或发送者可读取该消息，防水平越权读取他人消息
+        using var conn = _connectionFactory.CreateConnection();
+        var sql = @"SELECT * FROM sys_messages
+                    WHERE id = @Id AND is_deleted = FALSE
+                      AND (receiver_id = @UserId OR sender_id = @UserId)";
+        return await conn.QueryFirstOrDefaultAsync<Message>(sql, new { Id = id, UserId = userId });
+    }
+
     public async Task<IEnumerable<Message>> GetAllAsync()
     {
         using var conn = _connectionFactory.CreateConnection();
@@ -78,6 +88,20 @@ public class MessageRepository : IMessageRepository
         return await conn.QueryAsync<Message>(sql, new { UserId = userId, PageSize = pageSize, Offset = offset });
     }
 
+    public async Task<int> GetReceivedCountAsync(long userId)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        var sql = "SELECT COUNT(1) FROM sys_messages WHERE receiver_id = @UserId AND is_deleted = FALSE";
+        return await conn.ExecuteScalarAsync<int>(sql, new { UserId = userId });
+    }
+
+    public async Task<int> GetSentCountAsync(long userId)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        var sql = "SELECT COUNT(1) FROM sys_messages WHERE sender_id = @UserId AND is_deleted = FALSE";
+        return await conn.ExecuteScalarAsync<int>(sql, new { UserId = userId });
+    }
+
     public async Task<int> GetUnreadCountAsync(long userId)
     {
         using var conn = _connectionFactory.CreateConnection();
@@ -85,17 +109,22 @@ public class MessageRepository : IMessageRepository
         return await conn.ExecuteScalarAsync<int>(sql, new { UserId = userId });
     }
 
-    public async Task<IEnumerable<Message>> GetConversationAsync(long messageId)
+    public async Task<IEnumerable<Message>> GetConversationAsync(long messageId, long userId)
     {
+        // S-IDOR 修复：会话树仅限当前用户参与的消息（根消息为接收者或发送者，
+        // 递归只沿 parent 向上收集，且每层校验参与方，防止拼凑他人会话）
         using var conn = _connectionFactory.CreateConnection();
         var sql = @"WITH RECURSIVE conv AS (
-                        SELECT * FROM sys_messages WHERE id = @MessageId AND is_deleted = FALSE
+                        SELECT * FROM sys_messages
+                        WHERE id = @MessageId AND is_deleted = FALSE
+                          AND (receiver_id = @UserId OR sender_id = @UserId)
                         UNION ALL
                         SELECT m.* FROM sys_messages m JOIN conv ON m.id = conv.parent_id
                         WHERE m.is_deleted = FALSE
+                          AND (m.receiver_id = @UserId OR m.sender_id = @UserId)
                     )
                     SELECT * FROM conv ORDER BY created_at ASC";
-        return await conn.QueryAsync<Message>(sql, new { MessageId = messageId });
+        return await conn.QueryAsync<Message>(sql, new { MessageId = messageId, UserId = userId });
     }
 
     public async Task<bool> MarkAsReadAsync(long messageId, long userId)
