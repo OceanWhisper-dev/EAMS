@@ -16,4 +16,10 @@ public interface ITaxBatchExcelService
     /// <summary>解析基础数据导入 xlsx（type=goods|customer），返回待入库列表</summary>
     Task<(List<TaxGoodsTaxCodeDto> Goods, List<TaxCustomerInfoDto> Customers, List<string> Errors)>
         ParseBaseDataAsync(byte[] fileBytes, string type);
+
+    /// <summary>读取基础数据导入列名映射（type=goods|customer，未配置时返回默认官方列名）</summary>
+    Task<Dictionary<string, string>> GetColumnMapAsync(string type);
+
+    /// <summary>保存基础数据导入列名映射（Excel 列名 → 目标字段）</summary>
+    Task<bool> SaveColumnMapAsync(string type, Dictionary<string, string> map, long? userId);
 }

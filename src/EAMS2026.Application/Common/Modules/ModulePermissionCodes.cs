@@ -35,7 +35,8 @@ public static class ModulePermissionCodes
         // 批量开票：按钮级（挂 erp_tax:dispatch 下，写操作强制校验）
         "erp_tax:batch-invoice", "erp_tax:batch-invoice:generate",
         "erp_tax:batch-invoice:export", "erp_tax:batch-invoice:template",
-        "erp_tax:batch-invoice:base-data"
+        "erp_tax:batch-invoice:base-data",
+        "erp_tax:batch-invoice:base-data:clear"
     };
 
     /// <summary>OA 模块（签呈：菜单级 + 写操作按钮级码；DB 权限点见 basedata/oa_data.sql）</summary>

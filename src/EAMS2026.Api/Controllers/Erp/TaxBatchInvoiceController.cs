@@ -212,4 +212,32 @@ public class TaxBatchInvoiceController : BaseController
             msg += "；失败原因：" + string.Join("；", result.Errors.Take(5));
         return Success(result, msg);
     }
+
+    /// <summary>读取基础数据导入列名映射配置（type=goods|customer，未配置时返回默认官方列名）</summary>
+    [Authorize(Policy = "erp_tax:batch-invoice:base-data")]
+    [HttpGet("base-data/column-map")]
+    public async Task<IActionResult> GetColumnMap([FromQuery] string type)
+    {
+        var map = await _service.GetBaseDataColumnMapAsync(type);
+        return Success(map);
+    }
+
+    /// <summary>保存基础数据导入列名映射配置（Excel 列名 → 目标字段）</summary>
+    [Authorize(Policy = "erp_tax:batch-invoice:base-data")]
+    [HttpPut("base-data/column-map")]
+    public async Task<IActionResult> SaveColumnMap([FromQuery] string type, [FromBody] Dictionary<string, string> map)
+    {
+        await _service.SaveBaseDataColumnMapAsync(type, map, GetUserId());
+        return Success(true, "列名映射已保存");
+    }
+
+    /// <summary>清空基础数据（type=goods|customer）—— 仅税票管理员，需二次确认标记</summary>
+    [Authorize(Policy = "erp_tax:batch-invoice:base-data:clear")]
+    [HttpDelete("base-data/clear")]
+    public async Task<IActionResult> ClearBaseData([FromQuery] string type, [FromQuery] string confirmToken)
+    {
+        var deleted = await _service.ClearBaseDataAsync(type, confirmToken, GetUserId());
+        var label = type == "goods" ? "商品税收编码" : "客户开票信息";
+        return Success(deleted, $"已清空{label}，共删除 {deleted} 条");
+    }
 }

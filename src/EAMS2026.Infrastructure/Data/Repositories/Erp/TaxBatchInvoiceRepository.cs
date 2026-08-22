@@ -476,6 +476,12 @@ public class TaxBatchInvoiceRepository : ITaxBatchInvoiceRepository
             new { Cinvccode = cinvccode }) > 0;
     }
 
+    public async Task<int> ClearGoodsTaxCodesAsync()
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.ExecuteAsync("DELETE FROM tax_goods_tax_code");
+    }
+
     public async Task<PagedResult<TaxCustomerInfoDto>> ListCustomerInfosAsync(string? keyword, int page, int pageSize)
     {
         using var conn = _db.CreateConnection();
@@ -581,5 +587,11 @@ public class TaxBatchInvoiceRepository : ITaxBatchInvoiceRepository
         return await conn.ExecuteAsync(
             "DELETE FROM tax_customer_info WHERE autoid = @Autoid",
             new { Autoid = autoid }) > 0;
+    }
+
+    public async Task<int> ClearCustomerInfosAsync()
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.ExecuteAsync("DELETE FROM tax_customer_info");
     }
 }

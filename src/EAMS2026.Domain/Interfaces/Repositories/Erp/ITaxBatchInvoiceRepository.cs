@@ -89,6 +89,9 @@ public interface ITaxBatchInvoiceRepository
     /// <summary>批量 upsert 商品税收编码（Excel 导入；TD-IMPORT 返回 (新增数, 已有更新数)）</summary>
     Task<(int Inserted, int Updated)> UpsertGoodsTaxCodesAsync(List<TaxGoodsTaxCodeDto> items);
 
+    /// <summary>清空商品税收编码（返回删除行数；仅税票管理员可用）</summary>
+    Task<int> ClearGoodsTaxCodesAsync();
+
     /// <summary>客户开票信息列表（分页+关键字）</summary>
     Task<PagedResult<TaxCustomerInfoDto>> ListCustomerInfosAsync(string? keyword, int page, int pageSize);
 
@@ -100,4 +103,7 @@ public interface ITaxBatchInvoiceRepository
 
     /// <summary>批量 upsert 客户开票信息（Excel 导入；TD-IMPORT 返回 (新增数, 已有更新数)）</summary>
     Task<(int Inserted, int Updated)> UpsertCustomerInfosAsync(List<TaxCustomerInfoDto> items);
+
+    /// <summary>清空客户开票信息（返回删除行数；仅税票管理员可用）</summary>
+    Task<int> ClearCustomerInfosAsync();
 }

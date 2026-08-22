@@ -292,4 +292,24 @@ public class TaxBatchInvoiceService : ITaxBatchInvoiceService
         if (result.Failed < 0) result.Failed = 0;
         return result;
     }
+
+    public Task<Dictionary<string, string>> GetBaseDataColumnMapAsync(string type)
+        => _excel.GetColumnMapAsync(type);
+
+    public Task<bool> SaveBaseDataColumnMapAsync(string type, Dictionary<string, string> map, long? userId)
+        => _excel.SaveColumnMapAsync(type, map, userId);
+
+    public async Task<int> ClearBaseDataAsync(string type, string confirmToken, long? userId)
+    {
+        // 二次确认标记：前端弹窗要求输入 CLEAR 才能执行，防止误触
+        if (confirmToken != "CLEAR")
+            throw new InvalidOperationException("清空确认标记不正确，请输入 CLEAR 后重试");
+        _logger.LogWarning("[ClearBaseData] 用户 {UserId} 清空基础数据 type={Type}", userId, type);
+        return type switch
+        {
+            "goods" => await _repo.ClearGoodsTaxCodesAsync(),
+            "customer" => await _repo.ClearCustomerInfosAsync(),
+            _ => throw new ArgumentException($"不支持的基础数据类型: {type}")
+        };
+    }
 }

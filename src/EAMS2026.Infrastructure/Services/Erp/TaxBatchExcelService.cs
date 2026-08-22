@@ -1,7 +1,9 @@
 using EAMS2026.Application.Common.Interfaces.Erp;
 using EAMS2026.Domain.DTOs.Erp;
+using EAMS2026.Domain.Interfaces.Repositories.System;
 using Microsoft.Extensions.Logging;
 using OfficeOpenXml;
+using System.Text.Json;
 
 namespace EAMS2026.Infrastructure.Services.Erp;
 
@@ -14,11 +16,95 @@ namespace EAMS2026.Infrastructure.Services.Erp;
 public class TaxBatchExcelService : ITaxBatchExcelService
 {
     private readonly ILogger<TaxBatchExcelService> _logger;
+    private readonly ISysConfigRepository _configRepo;
 
-    public TaxBatchExcelService(ILogger<TaxBatchExcelService> logger)
+    /// <summary>sys_config 键：基础数据导入列名映射（JSON：type → 目标字段 → Excel 列名）</summary>
+    public const string ColumnMapConfigKey = "tax_base_data_column_map";
+
+    /// <summary>默认列名映射（目标字段 → Excel 列名，对齐数电票官方导出列名）</summary>
+    public static readonly Dictionary<string, string> DefaultCustomerColumns = new(StringComparer.Ordinal)
+    {
+        ["CustomerName"] = "客户名称",
+        ["TaxpayerId"] = "统一社会信用代码/纳税人识别号",
+        ["ShortCode"] = "简码",
+        ["Address"] = "地址",
+        ["Phone"] = "电话",
+        ["BankName"] = "开户行名称",
+        ["BankAccountNumber"] = "银行账号",
+        ["Email"] = "联系邮箱",
+        ["IsDefaultAddress"] = "是否默认地址",
+        ["CustomerCategoryName"] = "客户分类名称",
+    };
+
+    public static readonly Dictionary<string, string> DefaultGoodsColumns = new(StringComparer.Ordinal)
+    {
+        ["Cinvccode"] = "存货分类编码",
+        ["Cinvcname"] = "存货分类名称",
+        ["GoodsTaxCode"] = "税收分类编码",
+    };
+
+    public TaxBatchExcelService(ILogger<TaxBatchExcelService> logger, ISysConfigRepository configRepo)
     {
         _logger = logger;
+        _configRepo = configRepo;
         ExcelPackage.License.SetNonCommercialOrganization("EAMS2026");
+    }
+
+    /// <summary>读取列名映射配置；无配置或解析失败时回退默认（官方列名）</summary>
+    public async Task<Dictionary<string, string>> GetColumnMapAsync(string type)
+    {
+        var defaults = type == "goods" ? DefaultGoodsColumns : DefaultCustomerColumns;
+        try
+        {
+            var cfg = await _configRepo.GetByKeyAsync(ColumnMapConfigKey);
+            if (cfg == null || string.IsNullOrWhiteSpace(cfg.ConfigValue))
+                return new Dictionary<string, string>(defaults, StringComparer.Ordinal);
+            using var doc = JsonDocument.Parse(cfg.ConfigValue);
+            if (!doc.RootElement.TryGetProperty(type, out var section))
+                return new Dictionary<string, string>(defaults, StringComparer.Ordinal);
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var prop in section.EnumerateObject())
+                map[prop.Name] = prop.Value.GetString() ?? "";
+            // 缺失的目标字段回退默认列名
+            foreach (var kv in defaults)
+                if (!map.ContainsKey(kv.Key)) map[kv.Key] = kv.Value;
+            return map;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[GetColumnMap] 列名映射配置解析失败，回退默认");
+            return new Dictionary<string, string>(defaults, StringComparer.Ordinal);
+        }
+    }
+
+    /// <summary>保存列名映射配置</summary>
+    public async Task<bool> SaveColumnMapAsync(string type, Dictionary<string, string> map, long? userId)
+    {
+        // 合并现有配置（保留另一 type 的映射）
+        var existing = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        try
+        {
+            var cfg = await _configRepo.GetByKeyAsync(ColumnMapConfigKey);
+            if (cfg != null && !string.IsNullOrWhiteSpace(cfg.ConfigValue))
+            {
+                using var doc = JsonDocument.Parse(cfg.ConfigValue);
+                foreach (var t in doc.RootElement.EnumerateObject())
+                    if (t.Name != type)
+                    {
+                        var m = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (var p in t.Value.EnumerateObject())
+                            m[p.Name] = p.Value.GetString() ?? "";
+                        existing[t.Name] = m;
+                    }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[SaveColumnMap] 读取现有配置失败，仅保存当前 type");
+        }
+        existing[type] = map;
+        var json = JsonSerializer.Serialize(existing);
+        return await _configRepo.UpsertAsync(ColumnMapConfigKey, json, userId);
     }
 
     public Task<TaxTemplateDto> ParseTemplateAsync(byte[] fileBytes, string fileName)
@@ -122,7 +208,7 @@ public class TaxBatchExcelService : ITaxBatchExcelService
         return Task.FromResult(package.GetAsByteArray());
     }
 
-    public Task<(List<TaxGoodsTaxCodeDto> Goods, List<TaxCustomerInfoDto> Customers, List<string> Errors)>
+    public async Task<(List<TaxGoodsTaxCodeDto> Goods, List<TaxCustomerInfoDto> Customers, List<string> Errors)>
         ParseBaseDataAsync(byte[] fileBytes, string type)
     {
         var errors = new List<string>();
@@ -134,64 +220,76 @@ public class TaxBatchExcelService : ITaxBatchExcelService
             || fileBytes[2] != 0x03 || fileBytes[3] != 0x04)
         {
             errors.Add("文件格式无效：请使用未加密的 .xlsx 文件（不支持 .xls 旧格式、加密或损坏文件）");
-            return Task.FromResult((new List<TaxGoodsTaxCodeDto>(), new List<TaxCustomerInfoDto>(), errors));
+            return (new List<TaxGoodsTaxCodeDto>(), new List<TaxCustomerInfoDto>(), errors);
         }
 
         using var stream = new MemoryStream(fileBytes);
         // TX-IMPORT 修复：ZIP 头正确但加密/损坏/结构异常时由辅助方法捕获，转友好提示而非 500
         using var package = CreatePackageSafe(stream, errors);
         if (package == null)
-            return Task.FromResult((new List<TaxGoodsTaxCodeDto>(), new List<TaxCustomerInfoDto>(), errors));
+            return (new List<TaxGoodsTaxCodeDto>(), new List<TaxCustomerInfoDto>(), errors);
         var sheet = package.Workbook.Worksheets[0];
         if (sheet == null || sheet.Dimension == null)
         {
             errors.Add("Excel 无有效数据");
-            return Task.FromResult((new List<TaxGoodsTaxCodeDto>(), new List<TaxCustomerInfoDto>(), errors));
+            return (new List<TaxGoodsTaxCodeDto>(), new List<TaxCustomerInfoDto>(), errors);
+        }
+
+        // 读取表头行 → 列名→列索引映射（按列名匹配，不依赖列顺序）
+        var header = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int col = 1; col <= sheet.Dimension.Columns; col++)
+        {
+            var name = sheet.Cells[1, col].Text?.Trim() ?? "";
+            if (!string.IsNullOrEmpty(name) && !header.ContainsKey(name))
+                header[name] = col;
         }
 
         if (type == "goods")
         {
             var goods = new List<TaxGoodsTaxCodeDto>();
             // 表头：存货分类编码 | 存货分类名称 | 税收分类编码
+            var goodsMap = await GetColumnMapAsync("goods");
             for (int row = 2; row <= sheet.Dimension.Rows; row++)
             {
-                var code = sheet.Cells[row, 1].Text?.Trim() ?? "";
+                var code = GetCellByHeader(header, sheet, row, goodsMap["Cinvccode"]);
                 if (string.IsNullOrEmpty(code)) continue;
                 goods.Add(new TaxGoodsTaxCodeDto
                 {
                     Cinvccode = code,
-                    Cinvcname = sheet.Cells[row, 2].Text?.Trim() ?? "",
-                    GoodsTaxCode = sheet.Cells[row, 3].Text?.Trim() ?? ""
+                    Cinvcname = GetCellByHeader(header, sheet, row, goodsMap["Cinvcname"]),
+                    GoodsTaxCode = GetCellByHeader(header, sheet, row, goodsMap["GoodsTaxCode"])
                 });
             }
-            return Task.FromResult((goods, new List<TaxCustomerInfoDto>(), errors));
+            return (goods, new List<TaxCustomerInfoDto>(), errors);
         }
         else if (type == "customer")
         {
             var customers = new List<TaxCustomerInfoDto>();
-            // 表头：客户名称|纳税人识别号|简码|地址|电话|开户银行|银行账号|邮箱|是否默认地址|客户分类
+            // 表头：客户名称|统一社会信用代码/纳税人识别号|简码|地址|电话|开户行名称|银行账号|联系邮箱|是否默认地址|客户分类名称
+            var custMap = await GetColumnMapAsync("customer");
             for (int row = 2; row <= sheet.Dimension.Rows; row++)
             {
-                var name = sheet.Cells[row, 1].Text?.Trim() ?? "";
+                var name = GetCellByHeader(header, sheet, row, custMap["CustomerName"]);
                 if (string.IsNullOrEmpty(name)) continue;
+                var shortCodeRaw = GetCellByHeader(header, sheet, row, custMap["ShortCode"]);
                 customers.Add(new TaxCustomerInfoDto
                 {
                     CustomerName = name,
-                    TaxpayerId = sheet.Cells[row, 2].Text?.Trim() ?? "",
-                    ShortCode = int.TryParse(sheet.Cells[row, 3].Text?.Trim(), out var sc) ? sc : null,
-                    Address = sheet.Cells[row, 4].Text?.Trim() ?? "",
-                    Phone = sheet.Cells[row, 5].Text?.Trim() ?? "",
-                    BankName = sheet.Cells[row, 6].Text?.Trim() ?? "",
-                    BankAccountNumber = sheet.Cells[row, 7].Text?.Trim() ?? "",
-                    Email = sheet.Cells[row, 8].Text?.Trim() ?? "",
-                    IsDefaultAddress = sheet.Cells[row, 9].Text?.Trim() ?? "",
-                    CustomerCategoryName = sheet.Cells[row, 10].Text?.Trim() ?? ""
+                    TaxpayerId = GetCellByHeader(header, sheet, row, custMap["TaxpayerId"]),
+                    ShortCode = int.TryParse(shortCodeRaw, out var sc) ? sc : null,
+                    Address = GetCellByHeader(header, sheet, row, custMap["Address"]),
+                    Phone = GetCellByHeader(header, sheet, row, custMap["Phone"]),
+                    BankName = GetCellByHeader(header, sheet, row, custMap["BankName"]),
+                    BankAccountNumber = GetCellByHeader(header, sheet, row, custMap["BankAccountNumber"]),
+                    Email = GetCellByHeader(header, sheet, row, custMap["Email"]),
+                    IsDefaultAddress = GetCellByHeader(header, sheet, row, custMap["IsDefaultAddress"]),
+                    CustomerCategoryName = GetCellByHeader(header, sheet, row, custMap["CustomerCategoryName"])
                 });
             }
-            return Task.FromResult((new List<TaxGoodsTaxCodeDto>(), customers, errors));
+            return (new List<TaxGoodsTaxCodeDto>(), customers, errors);
         }
         errors.Add($"不支持的基础数据类型: {type}");
-        return Task.FromResult((new List<TaxGoodsTaxCodeDto>(), new List<TaxCustomerInfoDto>(), errors));
+        return (new List<TaxGoodsTaxCodeDto>(), new List<TaxCustomerInfoDto>(), errors);
     }
 
     /// <summary>
@@ -210,5 +308,13 @@ public class TaxBatchExcelService : ITaxBatchExcelService
             errors.Add("Excel 解析失败：文件已损坏或已加密，请重新导出未加密的 .xlsx 文件");
             return null;
         }
+    }
+
+    /// <summary>按列名从 Excel 表头映射中读取单元格值，列不存在时返回空字符串</summary>
+    private static string GetCellByHeader(Dictionary<string, int> header, ExcelWorksheet sheet, int row, string columnName)
+    {
+        if (header.TryGetValue(columnName, out var col))
+            return sheet.Cells[row, col].Text?.Trim() ?? "";
+        return "";
     }
 }

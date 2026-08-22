@@ -273,6 +273,23 @@ SELECT '批量开票-基础数据', 'erp_tax:batch-invoice:base-data', 'button',
        NULL, 'Files', 4, FALSE, NOW(), 1, NOW(), 1
 WHERE NOT EXISTS (SELECT 1 FROM sys_permissions WHERE code = 'erp_tax:batch-invoice:base-data' AND is_deleted = FALSE);
 
+-- 清空基础数据（仅税票管理员 role 11 + 超管 role 1）
+INSERT INTO sys_permissions (name, code, type, parent_id, path, icon, sort_order, is_deleted, created_at, created_by, updated_at, updated_by)
+SELECT '批量开票-清空基础数据', 'erp_tax:batch-invoice:base-data:clear', 'button',
+       (SELECT id FROM sys_permissions WHERE code = 'erp_tax:batch-invoice' LIMIT 1),
+       NULL, 'Delete', 5, FALSE, NOW(), 1, NOW(), 1
+WHERE NOT EXISTS (SELECT 1 FROM sys_permissions WHERE code = 'erp_tax:batch-invoice:base-data:clear' AND is_deleted = FALSE);
+
+-- 清空基础数据权限授权：超管(1) + 税票管理员(11)（仅这两个角色可执行清空）
+INSERT INTO sys_role_permissions (role_id, permission_id)
+SELECT r.role_id, p.id
+FROM (SELECT 1 AS role_id UNION ALL SELECT 11) r
+JOIN sys_permissions p ON p.code = 'erp_tax:batch-invoice:base-data:clear' AND p.is_deleted = FALSE
+WHERE NOT EXISTS (
+    SELECT 1 FROM sys_role_permissions rp
+    WHERE rp.role_id = r.role_id AND rp.permission_id = p.id
+);
+
 -- ============================================================
 -- 九、超级管理员授权（role_id=1，幂等）
 -- ============================================================

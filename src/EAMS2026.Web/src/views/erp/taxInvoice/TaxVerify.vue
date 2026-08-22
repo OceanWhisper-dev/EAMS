@@ -76,8 +76,8 @@
         <el-tabs v-model="activeTab">
           <!-- ============ 按税票（原视图） ============ -->
           <el-tab-pane label="按税票查看" name="refs">
-            <el-table :data="refErps" v-loading="refLoading" border>
-              <el-table-column label="核销" width="80" align="center">
+            <el-table :data="refErps" v-loading="refLoading" border show-summary :summary-method="refSummary">
+              <el-table-column label="核销" width="120" align="center">
                 <template #default="scope">
                   <el-switch
                     :model-value="scope.row.verified"
@@ -191,7 +191,7 @@
                     <el-checkbox
                       :model-value="allSelected(dp)"
                       :indeterminate="partialSelected(dp)"
-                      @change="(v: boolean) => toggleSelectAll(dp, v)"
+                      @change="(v: string | number | boolean) => toggleSelectAll(dp, v === true)"
                     >
                       全选
                     </el-checkbox>
@@ -274,8 +274,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ref, onMounted, h } from 'vue'
+import { ElMessage, ElMessageBox, ElCheckbox } from 'element-plus'
 import { taxInvoiceApi } from '@/api/taxInvoice'
 import type {
   TaxVerificationViewRow, TaxRefErp,
@@ -287,7 +287,7 @@ const loading = ref(false)
 const query = ref({
   sdphm: '',
   gfmc: '',
-  verified: undefined as boolean | undefined,
+  verified: false as boolean | undefined,
   page: 1,
   pageSize: 20
 })
@@ -472,6 +472,45 @@ async function handleToggleVerification(row: TaxRefErp, verified: boolean) {
     refreshGroup()
   } catch {
     // 拦截器已弹出错误提示
+  }
+}
+
+/** 「按税票查看」合计行：行首全选核销项复选框 + ERP金额合计 */
+function refSummary({ columns }: { columns: { property?: string }[] }) {
+  const total = refErps.value.length
+  const verifiedCount = refErps.value.filter(r => r.verified).length
+  const allVerified = total > 0 && verifiedCount === total
+  const sumJe = refErps.value.reduce((acc, r) => acc + (r.erpJe ?? 0), 0)
+  return columns.map((col, index) => {
+    if (index === 0) {
+      return h(ElCheckbox, {
+        modelValue: allVerified,
+        indeterminate: verifiedCount > 0 && !allVerified,
+        disabled: total === 0,
+        onChange: (v: string | number | boolean) => handleToggleAll(v === true)
+      }, { default: () => '全选' })
+    }
+    if (col.property === 'erpJe') return formatMoney(sumJe)
+    return ''
+  })
+}
+
+/** 合计行全选：批量核销/取消全部ERP关联行 */
+async function handleToggleAll(checked: boolean) {
+  if (refErps.value.length === 0) return
+  const items = refErps.value.map(r => ({
+    taxId: r.taxId,
+    erpMainId: r.erpMainId,
+    vouchType: r.erpVouchType,
+    verification: checked
+  }))
+  try {
+    const res = await taxInvoiceApi.batchVerify(items)
+    ElMessage.success(`${checked ? '批量核销' : '批量取消'}完成：成功 ${res.data!.success} / ${res.data!.total}`)
+    for (const r of refErps.value) r.verified = checked
+    refreshGroup()
+  } catch {
+    // 拦截器已提示
   }
 }
 

@@ -77,4 +77,13 @@ public interface ITaxBatchInvoiceService
 
     /// <summary>Excel 批量导入基础数据（商品税收编码 / 客户开票信息），返回导入结果</summary>
     Task<TaxBaseDataImportResult> ImportBaseDataAsync(byte[] fileBytes, string type);
+
+    /// <summary>读取基础数据导入列名映射（type=goods|customer，未配置时返回默认官方列名）</summary>
+    Task<Dictionary<string, string>> GetBaseDataColumnMapAsync(string type);
+
+    /// <summary>保存基础数据导入列名映射（Excel 列名 → 目标字段）</summary>
+    Task<bool> SaveBaseDataColumnMapAsync(string type, Dictionary<string, string> map, long? userId);
+
+    /// <summary>清空基础数据（type=goods|customer；仅税票管理员，需二次确认标记）</summary>
+    Task<int> ClearBaseDataAsync(string type, string confirmToken, long? userId);
 }

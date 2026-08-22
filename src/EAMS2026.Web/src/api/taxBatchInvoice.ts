@@ -278,5 +278,20 @@ export const taxBatchInvoiceApi = {
       params: { type },
       headers: { 'Content-Type': 'multipart/form-data' }
     })
+  },
+
+  /** 读取基础数据导入列名映射（type=goods|customer，未配置时返回默认官方列名） */
+  getBaseDataColumnMap(type: string): Promise<ApiResult<Record<string, string>>> {
+    return api.get('/erp/tax-invoice/batch/base-data/column-map', { params: { type } })
+  },
+
+  /** 保存基础数据导入列名映射（Excel 列名 → 目标字段） */
+  saveBaseDataColumnMap(type: string, map: Record<string, string>): Promise<ApiResult<boolean>> {
+    return api.put('/erp/tax-invoice/batch/base-data/column-map', map, { params: { type } })
+  },
+
+  /** 清空基础数据（type=goods|customer；仅税票管理员，需确认标记） */
+  clearBaseData(type: string, confirmToken: string): Promise<ApiResult<number>> {
+    return api.delete('/erp/tax-invoice/batch/base-data/clear', { params: { type, confirmToken } })
   }
 }
