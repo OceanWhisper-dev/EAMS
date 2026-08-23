@@ -4,8 +4,9 @@ import { openPrintWindow, type PrintColumn } from '@/utils/print'
 
 /**
  * CRUD 页面通用操作（导入/导出/打印）组合式函数
- * C6 修复：抽取 User/Role/Permission/Employee/DayType/Holiday 等页面逐字复制的
+ * C6 修复：抽取 DayType/EmployeeClassRef/FeeCalculator/Holiday 等考勤页面逐字复制的
  * handleExport / handleImport / handlePrint 逻辑，统一封装、避免漏改。
+ * 注意：系统模块（User/Role/Permission/Employee）页面重构尚未接入，本封装当前仅考勤页使用。
  */
 export function useCrudOperations(options: {
   /** 后端导入/导出模块名（如 'day-type'、'department'） */

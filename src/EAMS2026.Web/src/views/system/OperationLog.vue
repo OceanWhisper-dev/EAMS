@@ -162,7 +162,7 @@ async function confirmClear() {
     if (clearUserId.value) {
       params.userId = clearUserId.value
     }
-    await request.delete('/operation-log/clear', { params })
+    await operationLogApi.clear(params)
     ElMessage.success('清理成功')
     clearDialogVisible.value = false
     fetchData()

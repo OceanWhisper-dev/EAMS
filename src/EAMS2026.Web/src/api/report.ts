@@ -277,9 +277,9 @@ export const reportApi = {
   setReportPermission(reportId: number, data: { principalType: string; principalId: number; accessType: string }): Promise<ApiResult> {
     return api.post(`/erp/reports/${reportId}/permissions`, data)
   },
-  /** 删除报表权限 */
-  deleteReportPermission(permissionId: number): Promise<ApiResult> {
-    return api.delete(`/erp/reports/permissions/${permissionId}`)
+  /** 删除报表权限（层级：{id}/permissions/{permissionId}） */
+  deleteReportPermission(reportId: number, permissionId: number): Promise<ApiResult> {
+    return api.delete(`/erp/reports/${reportId}/permissions/${permissionId}`)
   },
 
   // ===== 透视表配置 =====
@@ -287,13 +287,13 @@ export const reportApi = {
   getPivotViews(reportId: number) {
     return api.get(`/erp/reports/${reportId}/pivots`)
   },
-  /** 保存透视表配置 */
+  /** 保存透视表配置（层级：{reportId}/pivots） */
   savePivotView(data: SavePivotViewRequest) {
-    return api.post('/erp/reports/pivots', data)
+    return api.post(`/erp/reports/${data.reportId}/pivots`, data)
   },
-  /** 删除透视表配置 */
-  deletePivotView(id: number) {
-    return api.delete(`/erp/reports/pivots/${id}`)
+  /** 删除透视表配置（层级：{reportId}/pivots/{pivotViewId}） */
+  deletePivotView(reportId: number, pivotViewId: number) {
+    return api.delete(`/erp/reports/${reportId}/pivots/${pivotViewId}`)
   },
 
   // ===== 透视表共享管理 =====
@@ -329,13 +329,13 @@ export const reportApi = {
   getTableViews(reportId: number): Promise<ApiResult<ReportTableViewDto[]>> {
     return api.get(`/erp/reports/${reportId}/table-views`)
   },
-  /** 保存数据表视图 */
+  /** 保存数据表视图（层级：{reportId}/table-views） */
   saveTableView(data: SaveTableViewRequest): Promise<ApiResult> {
-    return api.post('/erp/reports/table-views', data)
+    return api.post(`/erp/reports/${data.reportId}/table-views`, data)
   },
-  /** 删除数据表视图 */
-  deleteTableView(id: number): Promise<ApiResult> {
-    return api.delete(`/erp/reports/table-views/${id}`)
+  /** 删除数据表视图（层级：{reportId}/table-views/{viewId}） */
+  deleteTableView(reportId: number, viewId: number): Promise<ApiResult> {
+    return api.delete(`/erp/reports/${reportId}/table-views/${viewId}`)
   },
   /** 获取数据表视图共享列表 */
   getTableViewShares(viewId: number): Promise<ApiResult<TableViewShareDto[]>> {

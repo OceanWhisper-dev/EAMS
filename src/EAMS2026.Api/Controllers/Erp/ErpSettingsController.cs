@@ -40,7 +40,7 @@ public class ErpSettingsController : BaseController
     public async Task<IActionResult> GetDataSource(long id)
     {
         var data = await _reportService.GetDataSourceAsync(id);
-        return data != null ? Success(data) : Fail("数据源不存在");
+        return data != null ? Success(data) : NotFound(new { success = false, message = "数据源不存在" });
     }
 
     /// <summary>创建数据源</summary>
@@ -70,12 +70,12 @@ public class ErpSettingsController : BaseController
         return ok ? Success(null, msg) : Fail(msg);
     }
 
-    /// <summary>测试数据源连接</summary>
+    /// <summary>测试数据源连接（传 Id 时优先使用库中真实连接串，避免掩码串无法连接——与 Report 侧行为一致）</summary>
     [Authorize(Policy = "erp-settings:datasource")]
     [HttpPost("datasources/test")]
     public async Task<IActionResult> TestDataSource([FromBody] TestDataSourceRequest request)
     {
-        var (ok, msg) = await _reportService.TestConnectionAsync(request.DbType, request.ConnectionString);
+        var (ok, msg) = await _reportService.TestConnectionAsync(request.DbType, request.ConnectionString, request.Id);
         return ok ? Success(null, msg) : Fail(msg);
     }
 

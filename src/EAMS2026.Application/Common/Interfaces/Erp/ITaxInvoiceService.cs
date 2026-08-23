@@ -40,7 +40,7 @@ public interface ITaxInvoiceService
     Task<bool> UpdateVerificationAsync(long taxId, long erpMainId, string vouchType, bool verification, long operatorId);
 
     /// <summary>删除税票-ERP关联</summary>
-    Task<bool> DeleteTaxRefErpAsync(long taxId, long? erpMainId = null);
+    Task<bool> DeleteTaxRefErpAsync(long taxId, long? erpMainId, long operatorId);
 }
 
 /// <summary>税票详情（主表+明细+ERP关联）</summary>

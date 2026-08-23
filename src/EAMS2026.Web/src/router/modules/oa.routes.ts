@@ -55,7 +55,7 @@ export const oaRoutes: RouteRecordRaw[] = [
     path: 'oa/sign-contacts',
     name: 'SignFormContactManage',
     component: () => import('@/views/oa/SignForm/SignFormContactMappingManage.vue'),
-    meta: { title: '联系人映射', icon: 'Avatar', permission: PERM['oa-signform:create'] }
+    meta: { title: '联系人映射', icon: 'Avatar', permission: PERM['oa-signform:contact'] }
   },
   // ===== 签呈默认值设置 =====
   {

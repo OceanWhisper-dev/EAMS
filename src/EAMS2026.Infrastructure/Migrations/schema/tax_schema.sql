@@ -443,7 +443,7 @@ CREATE TABLE IF NOT EXISTS tax_customer_info (
     taxpayer_id           VARCHAR(510) NOT NULL DEFAULT '',
     short_code            INT,
     address               VARCHAR(510) NOT NULL DEFAULT '',
-    phone                 VARCHAR(510) NOT NULL DEFAULT '',
+    phone                VARCHAR(510) NOT NULL DEFAULT '',
     bank_name             VARCHAR(510) NOT NULL DEFAULT '',
     bank_account_number   VARCHAR(510) NOT NULL DEFAULT '',
     email                 VARCHAR(510) NOT NULL DEFAULT '',
@@ -451,6 +451,33 @@ CREATE TABLE IF NOT EXISTS tax_customer_info (
     customer_category_name VARCHAR(510) NOT NULL DEFAULT ''
 );
 COMMENT ON TABLE tax_customer_info IS '客户开票信息（原 ufdata_008.tax_CustomerInfo 迁移）';
+
+-- ============================================================
+-- M13 修复（并入 schema）：tax_customer_info(customer_name, taxpayer_id) 唯一约束
+-- TaxBatchInvoiceRepository.UpsertCustomerInfosAsync 以 (customer_name, taxpayer_id)
+-- 为唯一键先 UPDATE 后 INSERT，无唯一约束时并发导入会重复插入且每次全表扫描；
+-- 补唯一约束后可用 ON CONFLICT 原子化。原独立迁移 m13_tax_indexes_unique.sql 已并入本文件。
+-- 新库建表后可加约束；已部署库表已存在时建表不生效，此处用
+-- 「去重 + DO $$ 判重补约束」幂等兜底（限定表名，避免同名约束误判）。
+-- ============================================================
+DELETE FROM tax_customer_info a
+USING tax_customer_info b
+WHERE a.autoid > b.autoid
+  AND a.customer_name = b.customer_name
+  AND a.taxpayer_id = b.taxpayer_id;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'uq_tax_customer_info_name_taxpayer'
+          AND conrelid = 'tax_customer_info'::regclass
+    ) THEN
+        ALTER TABLE tax_customer_info
+            ADD CONSTRAINT uq_tax_customer_info_name_taxpayer
+            UNIQUE (customer_name, taxpayer_id);
+    END IF;
+END $$;
 
 -- [006]
 -- ============================================================
@@ -490,5 +517,10 @@ ALTER TABLE erp_tax_ref_erp
 COMMENT ON COLUMN erp_tax_ref_erp.salesperson_name IS '核销发货单业务员姓名（U8 cPersonCode 对应 Person 姓名冗余，税票数据权限过滤用）';
 
 -- 业务员姓名过滤索引（数据权限：业务员查自己发货单的核销税票）
+-- M13 修复（并入 schema）：索引定义统一为部分索引 WHERE is_deleted = FALSE——
+-- 原独立迁移 m13 曾建全量索引（无 WHERE），与 TaxInvoiceRepository 实际查询
+-- （salesperson_name = @X AND is_deleted = FALSE / IS NULL）不匹配，全量索引冗余；
+-- 此处保持与查询谓词匹配的部分索引，已部署库若存在旧全量索引则 DROP 后重建对齐。
+DROP INDEX IF EXISTS idx_erp_tax_ref_erp_salesperson_name;
 CREATE INDEX IF NOT EXISTS idx_erp_tax_ref_erp_salesperson_name
     ON erp_tax_ref_erp(salesperson_name) WHERE is_deleted = FALSE;

@@ -755,7 +755,7 @@ async function deleteFormat() {
 
   try {
     await ElMessageBox.confirm('确定删除此格式？', '提示')
-    await reportApi.deletePivotView(currentFormatId.value)
+    await reportApi.deletePivotView(props.reportId, currentFormatId.value)
     ElMessage.success('删除成功')
     currentFormatId.value = undefined
     savedPivotParams.value = '{}'

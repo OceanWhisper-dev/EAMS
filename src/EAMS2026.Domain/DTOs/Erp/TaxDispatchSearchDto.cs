@@ -27,6 +27,8 @@ public class TaxDispatchSearchRowDto
     public decimal? ErpJe { get; set; }
     /// <summary>自定义字段12（税票号，非空=已开票）</summary>
     public string? CDefine12 { get; set; }
+    /// <summary>分页总行数（COUNT(*) OVER() 窗口函数返回，仅第一行有效；非 DB 列）</summary>
+    public long? TotalCount { get; set; }
     /// <summary>是否已核销（本地 erp_tax_ref_erp 中存在 b_verification=true 关联，勾选核销时禁用）</summary>
     public bool Verified { get; set; }
 }

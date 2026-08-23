@@ -248,6 +248,7 @@ COMMENT ON COLUMN attendance_hwatt_employees.synced_at IS '最后同步时间';
 -- ============================================================
 -- 12. HWATT 打卡记录缓存表
 -- ============================================================
+-- M12 修复：employee_id+card_time 唯一约束（仓储 ON CONFLICT 依赖，见下方 M12 兜底块）
 CREATE TABLE IF NOT EXISTS attendance_hwatt_card_records (
     id              BIGSERIAL       PRIMARY KEY,
     employee_id     BIGINT          NOT NULL,
@@ -259,12 +260,40 @@ CREATE TABLE IF NOT EXISTS attendance_hwatt_card_records (
     card_end        TIME,
     created_at      TIMESTAMP       DEFAULT NOW(),
     synced_at       TIMESTAMP       DEFAULT NOW(),
-    is_deleted      BOOLEAN         DEFAULT FALSE
+    is_deleted      BOOLEAN         DEFAULT FALSE,
+    CONSTRAINT uq_attendance_hwatt_card_records_emp_time UNIQUE (employee_id, card_time)
 );
 
 CREATE INDEX IF NOT EXISTS idx_attendance_hwatt_card_records_employee_id ON attendance_hwatt_card_records(employee_id);
 CREATE INDEX IF NOT EXISTS idx_attendance_hwatt_card_records_card_date ON attendance_hwatt_card_records(card_date);
 CREATE INDEX IF NOT EXISTS idx_attendance_hwatt_card_records_sync ON attendance_hwatt_card_records(employee_id, card_date);
+
+-- ============================================================
+-- M12 修复（并入 schema）：HWATT 打卡表唯一约束兜底
+-- 仓储 ON CONFLICT (employee_id, card_time) 依赖唯一约束，缺约束时保存报 42P10。
+-- 新库建表已内联约束；已部署库表已存在时 CREATE TABLE 不生效，
+-- 此处用「去重 + DO $$ 判重补约束」幂等兜底（限定表名，避免同名约束误判）。
+-- 原独立迁移 m12_card_records_unique.sql 已并入本文件（方案C 整合）。
+-- ============================================================
+DELETE FROM attendance_hwatt_card_records
+WHERE id NOT IN (
+    SELECT MIN(id)
+    FROM attendance_hwatt_card_records
+    GROUP BY employee_id, card_time
+);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'uq_attendance_hwatt_card_records_emp_time'
+          AND conrelid = 'attendance_hwatt_card_records'::regclass
+    ) THEN
+        ALTER TABLE attendance_hwatt_card_records
+            ADD CONSTRAINT uq_attendance_hwatt_card_records_emp_time
+            UNIQUE (employee_id, card_time);
+    END IF;
+END $$;
 
 COMMENT ON TABLE attendance_hwatt_card_records IS 'HWATT考勤打卡记录同步表';
 COMMENT ON COLUMN attendance_hwatt_card_records.employee_id IS 'HWATT系统员工ID';
@@ -305,6 +334,7 @@ COMMENT ON COLUMN attendance_dingtalk_employees.synced_at IS '最后同步时间
 -- ============================================================
 -- 14. 钉钉打卡记录缓存表
 -- ============================================================
+-- M12 修复：user_id+check_time 唯一约束（仓储 ON CONFLICT 依赖，见下方 M12 兜底块）
 CREATE TABLE IF NOT EXISTS attendance_dingtalk_card_records (
     id                  BIGSERIAL       PRIMARY KEY,
     user_id             VARCHAR(100)    NOT NULL,
@@ -317,12 +347,40 @@ CREATE TABLE IF NOT EXISTS attendance_dingtalk_card_records (
     source_type         VARCHAR(10)     DEFAULT 'dingtalk',
     created_at          TIMESTAMP       DEFAULT NOW(),
     synced_at           TIMESTAMP       DEFAULT NOW(),
-    is_deleted          BOOLEAN         DEFAULT FALSE
+    is_deleted          BOOLEAN         DEFAULT FALSE,
+    CONSTRAINT uq_attendance_dingtalk_card_records_user_time UNIQUE (user_id, check_time)
 );
 
 CREATE INDEX IF NOT EXISTS idx_attendance_dingtalk_card_records_user_id ON attendance_dingtalk_card_records(user_id);
 CREATE INDEX IF NOT EXISTS idx_attendance_dingtalk_card_records_work_date ON attendance_dingtalk_card_records(work_date);
 CREATE INDEX IF NOT EXISTS idx_attendance_dingtalk_card_records_sync ON attendance_dingtalk_card_records(user_id, work_date);
+
+-- ============================================================
+-- M12 修复（并入 schema）：钉钉打卡表唯一约束兜底
+-- 仓储 ON CONFLICT (user_id, check_time) 依赖唯一约束，缺约束时保存报 42P10。
+-- 新库建表已内联约束；已部署库表已存在时 CREATE TABLE 不生效，
+-- 此处用「去重 + DO $$ 判重补约束」幂等兜底（限定表名）。
+-- 原独立迁移 m12_card_records_unique.sql 已并入本文件（方案C 整合）。
+-- ============================================================
+DELETE FROM attendance_dingtalk_card_records
+WHERE id NOT IN (
+    SELECT MIN(id)
+    FROM attendance_dingtalk_card_records
+    GROUP BY user_id, check_time
+);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'uq_attendance_dingtalk_card_records_user_time'
+          AND conrelid = 'attendance_dingtalk_card_records'::regclass
+    ) THEN
+        ALTER TABLE attendance_dingtalk_card_records
+            ADD CONSTRAINT uq_attendance_dingtalk_card_records_user_time
+            UNIQUE (user_id, check_time);
+    END IF;
+END $$;
 
 COMMENT ON TABLE attendance_dingtalk_card_records IS '钉钉考勤打卡记录缓存表';
 COMMENT ON COLUMN attendance_dingtalk_card_records.user_id IS '钉钉用户ID';

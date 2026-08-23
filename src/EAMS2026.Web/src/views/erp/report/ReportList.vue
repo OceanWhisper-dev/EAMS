@@ -485,8 +485,9 @@ async function handleAddPermission() {
 }
 
 async function handleDeletePermission(row: ReportPermission) {
+  if (!permReport.value) return
   try {
-    const res = await reportApi.deleteReportPermission(row.id)
+    const res = await reportApi.deleteReportPermission(permReport.value.id, row.id)
     if (res.success) {
       ElMessage.success('已移除')
       permList.value = permList.value.filter(p => p.id !== row.id)

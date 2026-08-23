@@ -86,6 +86,12 @@ public class ReportService : IReportService
     {
         try
         {
+            // 安全校验：过滤器 OptionsQuery（前端 dataUrl）仅允许空或站内 /api/ 相对路径，
+            // 防止把任意外部 URL 存入库中并在前端被直连请求（SSRF/钓鱼面）。
+            var validateMsg = ValidateFilterOptionsQueries(report);
+            if (validateMsg != null)
+                return (false, validateMsg, 0);
+
             // 存储过程类报表安全（CR-5）：
             //   - 管理员可自定义新建/复制任意 proc 报表
             //   - 非管理员仅允许「复制已有 proc 报表」后修改展示格式（QueryText 须与库中已有 proc 报表一致），
@@ -111,6 +117,11 @@ public class ReportService : IReportService
     {
         try
         {
+            // 安全校验：过滤器 OptionsQuery（前端 dataUrl）白名单，与创建一致
+            var validateMsg = ValidateFilterOptionsQueries(report);
+            if (validateMsg != null)
+                return (false, validateMsg);
+
             // 存储过程类报表安全（CR-5）：改库中已有 proc 报表同样走复制白名单——
             // 非管理员修改时 QueryText 必须仍是某个已存在 proc 报表的定义（仅允许调展示格式），
             // 防止把报表改成任意自定义存储过程执行
@@ -129,6 +140,27 @@ public class ReportService : IReportService
             _logger.LogError(ex, "更新报表失败");
             return (false, $"更新失败: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// 校验报表过滤器的 OptionsQuery（前端 dataUrl 字段）白名单：
+    /// 仅允许 null/空串或站内 /api/ 开头的相对路径，杜绝把任意外部 URL 存入配置
+    /// 后由前端 request.get 直连（任意地址请求 / SSRF 面）。
+    /// </summary>
+    /// <returns>校验失败时返回错误消息，通过则返回 null</returns>
+    private static string? ValidateFilterOptionsQueries(ReportDetailDto report)
+    {
+        if (report.Filters == null || report.Filters.Count == 0)
+            return null;
+
+        foreach (var f in report.Filters)
+        {
+            if (string.IsNullOrWhiteSpace(f.OptionsQuery))
+                continue;
+            if (!f.OptionsQuery.StartsWith("/api/", StringComparison.Ordinal))
+                return $"过滤器 '{f.Label}' 的选项地址仅允许站内 /api/ 路径，不允许外部地址";
+        }
+        return null;
     }
 
     /// <summary>

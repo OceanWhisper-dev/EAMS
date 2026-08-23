@@ -8,6 +8,9 @@ namespace EAMS2026.Application.Services.System;
 
 public class RoleService : IRoleService
 {
+    /// <summary>超级管理员角色 ID（内置角色，不可禁用/删除/硬删除）</summary>
+    private const long SuperAdminRoleId = 1;
+
     private readonly IRoleRepository _roleRepository;
     private readonly IOperationLogRepository _logRepository;
     private readonly ILogger<RoleService> _logger;
@@ -76,7 +79,7 @@ public class RoleService : IRoleService
         if (await _roleRepository.IsCodeExistsAsync(request.Code, request.Id))
             return (false, "角色编码已存在");
 
-        if (request.Id == 1 && !request.Status)
+        if (request.Id == SuperAdminRoleId && !request.Status)
             return (false, "不能禁用超级管理员角色");
 
         existing.Name = request.Name;
@@ -106,7 +109,7 @@ public class RoleService : IRoleService
         if (role == null)
             return (false, "角色不存在");
 
-        if (id == 1)
+        if (id == SuperAdminRoleId)
             return (false, "不能删除超级管理员角色");
 
         await _roleRepository.SoftDeleteAsync(id);
@@ -201,7 +204,7 @@ public class RoleService : IRoleService
                 return (false, "角色不存在");
         }
 
-        if (id == 1)
+        if (id == SuperAdminRoleId)
             return (false, "不能删除超级管理员角色");
 
         await _roleRepository.HardDeleteAsync(id);

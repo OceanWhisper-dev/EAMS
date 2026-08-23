@@ -56,6 +56,7 @@ import { ElMessage } from 'element-plus'
 import { signFormApi } from '@/api/signForm'
 import { useAuthStore } from '@/stores/auth'
 import DynamicFormRenderer from './components/DynamicFormRenderer.vue'
+import { sanitizeContentData } from '@/utils/sanitize'
 
 const router = useRouter()
 const route = useRoute()
@@ -235,7 +236,10 @@ async function handleSave() {
     router.push('/oa/sign-forms')
   } catch (e: any) {
     console.error('签呈保存失败:', e)
-    ElMessage.error('签呈保存失败: ' + (e.message || '未知错误'))
+    // C4 修复：request 拦截器已统一弹错，避免重复提示（与详情页等其它页面行为一致）
+    if (!e?.handledByInterceptor) {
+      ElMessage.error('签呈保存失败: ' + (e.message || '未知错误'))
+    }
   }
   finally { saving.value = false }
 }
@@ -255,7 +259,8 @@ async function loadEditData() {
     form.templateCode = detail.templateCode
     form.title = detail.title
     form.companyCode = detail.companyCode
-    contentData.value = JSON.parse(detail.contentData || '{}')
+    // 与详情页一致：contentData 含富文本字段（reasonDesc 等），编辑加载同样需净化后再渲染（v-html 防御）
+    contentData.value = (sanitizeContentData(JSON.parse(detail.contentData || '{}')) ?? {}) as Record<string, any>
     // 使用 DB 中真实的公司编码，覆盖 contentData 中的占位值
     if (detail.companyCode) {
       contentData.value.companyCode = detail.companyCode
@@ -270,6 +275,9 @@ onMounted(async () => {
 
 // 路由变化时重置表单数据（防止从编辑切到新建时残留旧数据）
 watch(() => route.params.id, () => {
+  // 防回归：MainLayout keep-alive 会缓存本组件实例（SignFormEdit.vue 同时服务编辑/新建两个路由），
+  // 跳转到其它带 :id 参数的路由时会被误触发重置表单。仅当停留在编辑/新建路由才处理。
+  if (route.name !== 'SignFormEdit' && route.name !== 'SignFormCreate') return
   resetFormData()
 })
 

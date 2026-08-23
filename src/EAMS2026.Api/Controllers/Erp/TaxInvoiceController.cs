@@ -128,7 +128,7 @@ public class TaxInvoiceController : BaseController
     [HttpDelete("{id}/ref-erps/{erpMainId}")]
     public async Task<IActionResult> DeleteTaxRefErp(long id, long erpMainId)
     {
-        var ok = await _service.DeleteTaxRefErpAsync(id, erpMainId);
+        var ok = await _service.DeleteTaxRefErpAsync(id, erpMainId, GetUserId());
         return ok ? Success("删除成功") : Fail("删除失败");
     }
 }

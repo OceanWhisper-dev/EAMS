@@ -24,7 +24,7 @@ public class SignFormAttachmentController : BaseController
     public async Task<IActionResult> DownloadAttachment(long attachmentId)
     {
         var result = await _attachmentService.DownloadAsync(attachmentId);
-        if (result == null) return Fail("附件不存在");
+        if (result == null) return NotFound(new { success = false, message = "附件不存在" });
         var (data, fileName, fileType) = result.Value;
         return File(data, fileType, fileName);
     }

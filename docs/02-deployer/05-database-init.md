@@ -16,8 +16,8 @@ CREATE DATABASE eams2026;
 
 | 目录 | 内容 | 部署时机 |
 |------|------|---------|
-| `schema/` | 各模块 DDL（建表/索引/视图，system/attendance/erp/oa/tax 5 个文件） | **初始部署必执行** |
-| `basedata/` | 各模块基础数据（权限/角色/菜单/字典/配置种子，system/attendance/erp/oa/tax 5 个文件） | **初始部署必执行** |
+| `schema/` | 各模块 DDL（建表/索引/视图，system/attendance/erp/oa/tax 5 个文件，已并入 m12 考勤唯一约束、m13 税票索引/唯一约束） | **初始部署必执行**（m12/m13 修复内容已在对应模块 schema 内，无需独立执行） |
+| `basedata/` | 各模块基础数据（权限/角色/菜单/字典/配置种子，system/attendance/erp/oa/tax 5 个文件 + tax_clear 一次性脚本） | **初始部署必执行**；tax_clear 仅生产库执行一次 |
 | `currentdata/` | 当前数据库的业务数据（`pg_dump --data-only` 导出，排除 basedata 基础表与运行日志） | 初始部署后按需导入（迁移/恢复当前数据时） |
 
 > 脚本位于 `src/EAMS2026.Infrastructure/Migrations/` 下的 `schema/`、`basedata/`、`currentdata/` 三个子目录。
@@ -34,12 +34,19 @@ psql -h localhost -U postgres -d eams2026 -f schema/erp_schema.sql
 psql -h localhost -U postgres -d eams2026 -f schema/oa_schema.sql
 psql -h localhost -U postgres -d eams2026 -f schema/tax_schema.sql
 
+# 1.1 增量修复说明（2026-08-23 方案C 整合）
+#    m12（考勤打卡唯一约束）/ m13（税票索引+客户唯一约束）内容已并入
+#    attendance_schema.sql / tax_schema.sql，以「去重 + DO $$ 判重补约束」幂等兜底，
+#    新库/已部署库/生产库执行 schema 均安全，无需独立脚本。
+
 # 2. 再灌基础数据（权限/角色/菜单/字典/配置种子）
 psql -h localhost -U postgres -d eams2026 -f basedata/system_data.sql
 psql -h localhost -U postgres -d eams2026 -f basedata/attendance_data.sql
 psql -h localhost -U postgres -d eams2026 -f basedata/erp_data.sql
 psql -h localhost -U postgres -d eams2026 -f basedata/oa_data.sql
 psql -h localhost -U postgres -d eams2026 -f basedata/tax_data.sql
+# 注：basedata/tax_clear_base_data_permission.sql 为一次性清理脚本（仅生产库按需执行）；
+#     根目录 041_AdvanceDataPermissionSeq.sql 为一次性序列修复（已部署库按需执行）。
 
 # 3. 按需导入当前业务数据（可选：迁移/恢复当前库数据时）
 #    注意：currentdata.sql 含业务表 INSERT，循环外键表（如 erp_rpt_category）导入时

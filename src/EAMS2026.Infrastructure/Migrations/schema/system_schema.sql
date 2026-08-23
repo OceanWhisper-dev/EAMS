@@ -350,19 +350,34 @@ COMMENT ON TABLE sys_role_dashboard_config IS '角色仪表盘配置表';
 -- 14. 数据权限规则表
 -- ============================================================
 CREATE TABLE IF NOT EXISTS sys_data_permission_rules (
-    id          BIGSERIAL       PRIMARY KEY,
-    role_id     BIGINT          NOT NULL REFERENCES sys_roles(id),
-    module      VARCHAR(50)     NOT NULL,
-    data_scope  VARCHAR(20)     NOT NULL DEFAULT 'DEPARTMENT',
-    is_deleted  BOOLEAN         NOT NULL DEFAULT FALSE,
-    created_at  TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
-    created_by  BIGINT          NOT NULL DEFAULT 0,
-    updated_at  TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
-    updated_by  BIGINT          NOT NULL DEFAULT 0
+    id            BIGSERIAL       PRIMARY KEY,
+    role_id       BIGINT          NOT NULL REFERENCES sys_roles(id),
+    module        VARCHAR(50)     NOT NULL,
+    department_id BIGINT          NULL,
+    data_scope    VARCHAR(20)     NOT NULL DEFAULT 'DEPARTMENT',
+    is_deleted    BOOLEAN         NOT NULL DEFAULT FALSE,
+    created_at    TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
+    created_by    BIGINT          NOT NULL DEFAULT 0,
+    updated_at    TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
+    updated_by    BIGINT          NOT NULL DEFAULT 0
 );
 
+-- ④b 修复：department_id 并入建表（新库建表即含列）；
+-- 旧库重跑本文件时表已存在不会补列，需下方 ALTER 幂等兜底。
+ALTER TABLE sys_data_permission_rules
+    ADD COLUMN IF NOT EXISTS department_id BIGINT NULL;
+
+COMMENT ON COLUMN sys_data_permission_rules.department_id IS '适用部门ID（NULL=全局规则，指定值=仅该部门用户生效；与全局规则并集）';
+
+-- ④b 修复：唯一索引与 DataPermissionRepository.SaveAsync 的
+-- ON CONFLICT (role_id, module, (COALESCE(department_id,0))) 对齐——
+-- 原两列 (role_id, module) 不匹配三键 ON CONFLICT，保存会报
+-- "no unique constraint matching"；且 NULL 互不相等，全局规则可重复插入，
+-- 唯一约束形同虚设。COALESCE 归一为 0 后全局/部门规则均受唯一约束
+-- （部门 id 从 1 起，0 不与任何真实部门冲突）。与 basedata/system_data.sql M6 定义一致。
+DROP INDEX IF EXISTS idx_sys_data_permission_rules_unique;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sys_data_permission_rules_unique
-    ON sys_data_permission_rules(role_id, module) WHERE is_deleted = FALSE;
+    ON sys_data_permission_rules(role_id, module, COALESCE(department_id, 0)) WHERE is_deleted = FALSE;
 
 COMMENT ON TABLE sys_data_permission_rules IS '数据权限规则表';
 COMMENT ON COLUMN sys_data_permission_rules.module IS '模块标识(如 attendance)';
@@ -453,12 +468,8 @@ COMMENT ON COLUMN sys_data_permission_rules.target_ids  IS '目标 ID/编码数�
 --   NULL  = 全局规则（该角色所有用户生效）
 --   具体值 = 仅该部门用户生效（与全局规则取并集）
 -- 幂等：可重复执行。
+-- 注：department_id 列与 COMMENT 已并入上方建表段（④b 修复），此处仅保留查询索引。
 -- ============================================================
-
-ALTER TABLE sys_data_permission_rules
-    ADD COLUMN IF NOT EXISTS department_id BIGINT NULL;
-
-COMMENT ON COLUMN sys_data_permission_rules.department_id IS '适用部门ID（NULL=全局规则，指定值=仅该部门用户生效；与全局规则并集）';
 
 -- 部门匹配查询索引
 CREATE INDEX IF NOT EXISTS idx_sys_data_permission_rules_role_module_dept

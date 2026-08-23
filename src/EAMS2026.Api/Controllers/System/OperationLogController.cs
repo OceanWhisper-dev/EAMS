@@ -33,8 +33,10 @@ public class OperationLogController : BaseController
         if (!isAdmin)
             return Forbid();
 
-        var start = string.IsNullOrEmpty(startDate) ? (DateTime?)null : DateTime.Parse(startDate);
-        var end = string.IsNullOrEmpty(endDate) ? (DateTime?)null : DateTime.Parse(endDate).AddDays(1);
+        var start = string.IsNullOrEmpty(startDate) ? (DateTime?)null
+            : DateTime.TryParse(startDate, out var parsedStart) ? parsedStart : throw new ArgumentException("开始日期格式不正确");
+        var end = string.IsNullOrEmpty(endDate) ? (DateTime?)null
+            : DateTime.TryParse(endDate, out var parsedEnd) ? parsedEnd.AddDays(1) : throw new ArgumentException("结束日期格式不正确");
 
         var items = await _logRepository.GetPagedAsync(page, pageSize, userId, module, start, end);
         var total = await _logRepository.GetCountAsync(userId, module, start, end);
@@ -62,7 +64,8 @@ public class OperationLogController : BaseController
         if (!isAdmin)
             return Forbid();
 
-        var before = string.IsNullOrEmpty(beforeDate) ? (DateTime?)null : DateTime.Parse(beforeDate);
+        var before = string.IsNullOrEmpty(beforeDate) ? (DateTime?)null
+            : DateTime.TryParse(beforeDate, out var parsedBefore) ? parsedBefore : throw new ArgumentException("日期格式不正确");
         var count = await _logRepository.ClearAsync(before, userId);
 
         var msg = userId.HasValue ? $"已清理用户 {userId} 的 {count} 条日志" : (before.HasValue ? $"已清理 {before:yyyy-MM-dd} 之前的 {count} 条日志" : $"已清理全部 {count} 条日志");

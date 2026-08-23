@@ -33,7 +33,7 @@ public class OaPrintTemplateController : BaseController
     public async Task<IActionResult> GetDefaultPrintTemplate([FromQuery] string typeCode)
     {
         var tpl = await _printService.GetDefaultTemplateAsync(typeCode);
-        return tpl == null ? Fail("无默认打印模板") : Success(tpl);
+        return tpl == null ? NotFound(new { success = false, message = "无默认打印模板" }) : Success(tpl);
     }
 
     /// <summary>创建打印模板 —— 模板写权限收口（CR-2）</summary>
@@ -79,8 +79,8 @@ public class OaPrintTemplateController : BaseController
         return success ? Success(message) : Fail(message);
     }
 
-    /// <summary>获取打印日志</summary>
-    [HttpGet("~/api/oa/print-logs/{signFormId}")]
+    /// <summary>获取打印日志（相对子路由，不再用 ~ 绝对路由逃逸控制器前缀）</summary>
+    [HttpGet("logs/{signFormId}")]
     public async Task<IActionResult> GetPrintLogs(long signFormId)
     {
         var list = await _printService.GetPrintLogsAsync(signFormId);

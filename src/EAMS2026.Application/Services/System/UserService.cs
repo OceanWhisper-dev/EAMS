@@ -10,6 +10,9 @@ namespace EAMS2026.Application.Services.System;
 
 public class UserService : IUserService
 {
+    /// <summary>超级管理员用户 ID（内置账号，不可删除/硬删除）</summary>
+    private const long SuperAdminUserId = 1;
+
     private readonly IUserRepository _userRepository;
     private readonly IEmployeeRepository _employeeRepository;
     private readonly IOperationLogRepository _logRepository;
@@ -35,19 +38,9 @@ public class UserService : IUserService
 
     public async Task<PagedResult<User>> GetPagedAsync(int page = 1, int pageSize = 10, string? keyword = null)
     {
-        var all = await _userRepository.GetAllWithRolesAsync();
-        var query = all.AsEnumerable();
-
-        if (!string.IsNullOrWhiteSpace(keyword))
-        {
-            query = query.Where(u =>
-                u.Username.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                (u.Roles.Any(r => r.Code.Contains(keyword, StringComparison.OrdinalIgnoreCase))));
-        }
-
-        var total = query.Count();
-        var items = query.Skip((page - 1) * pageSize).Take(pageSize).ToList();
-
+        // C3 修复：分页下推 SQL（原实现 GetAllWithRolesAsync 全表加载后在内存过滤分页，
+        // 用户量大时每次都拉全表；现仓储侧 LIMIT/OFFSET + 关键词过滤，仅取当前页）
+        var (items, total) = await _userRepository.GetPagedWithRolesAsync(page, pageSize, keyword);
         return new PagedResult<User>(MaskPasswordHash(items), total, page, pageSize);
     }
 
@@ -70,9 +63,17 @@ public class UserService : IUserService
         return users;
     }
 
+    /// <summary>
+    /// 按用户名查询用户（脱敏：PasswordHash 清空）。
+    /// 登录/改密流程直接使用 IUserRepository（不经 IUserService），不受影响；
+    /// 需要完整实体（含哈希）的导入等内部场景请改用仓储层获取。
+    /// </summary>
     public async Task<User?> GetByUsernameAsync(string username)
     {
-        return await _userRepository.GetByUsernameAsync(username);
+        var user = await _userRepository.GetByUsernameAsync(username);
+        if (user != null)
+            user.PasswordHash = string.Empty;
+        return user;
     }
 
     public async Task<(bool Success, string Message, long Data)> CreateAsync(UserCreateRequest request, long operatorId)
@@ -212,7 +213,7 @@ public class UserService : IUserService
         if (user == null)
             return (false, "用户不存在");
 
-        if (id == 1)
+        if (id == SuperAdminUserId)
             return (false, "不能删除超级管理员");
 
         await _userRepository.SoftDeleteAsync(id);
@@ -292,7 +293,7 @@ public class UserService : IUserService
                 return (false, "用户不存在");
         }
 
-        if (id == 1)
+        if (id == SuperAdminUserId)
             return (false, "不能删除超级管理员");
 
         await _userRepository.HardDeleteAsync(id);

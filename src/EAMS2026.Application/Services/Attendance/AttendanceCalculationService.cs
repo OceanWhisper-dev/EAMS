@@ -7,6 +7,16 @@ namespace EAMS2026.Application.Services.Attendance;
 
 public class AttendanceCalculationService : IAttendanceCalculationService
 {
+    // 排班计划类型常量（对应 attendance_plan_times 字典数据）：
+    // 11=正常上班计划、12=全天休息计划（假日无上下班时间时使用）、7/8=特殊班次（加班按全天计算）
+    private const long PlanNormal = 11;
+    private const long PlanFullRest = 12;
+    private const long PlanSpecialOvertime = 7;
+    private const long PlanSpecialOvertime2 = 8;
+    // 日类型常量（attendance_day_types）：1=正常、5=全天休息
+    private const long DayTypeNormal = 1;
+    private const long DayTypeFullRest = 5;
+
     private readonly IAttendanceRepository _repo;
     private readonly ILogger<AttendanceCalculationService> _logger;
 
@@ -25,6 +35,10 @@ public class AttendanceCalculationService : IAttendanceCalculationService
         var employees = await _repo.GetEmployeeRefSchemeClassesAsync(null);
         var employeeIds = employees.Select(e => e.EmployeeId).Distinct().ToList();
 
+        // C1 修复：排班配置循环外预加载一次（避免每员工每天循环内 N+1 全表加载）
+        var planRefClasses = (await _repo.GetPlanRefClassesAsync(null)).ToList();
+        var planTimes = (await _repo.GetPlanTimesAsync()).ToList();
+
         int totalProcessed = 0;
         foreach (var eid in employeeIds)
         {
@@ -33,7 +47,7 @@ public class AttendanceCalculationService : IAttendanceCalculationService
             for (var date = doDate; date <= end; date = date.AddDays(1))
             {
                 var recordId = await SaveAttendanceRecordAsync(eid, date, null, null, operatorId);
-                await ScheduleOneDayAsync(eid, date, operatorId, recordId);
+                await ScheduleOneDayAsync(eid, date, operatorId, recordId, planRefClasses, planTimes);
                 await ReCalculateOneDayAsync(eid, date, recordId);
                 totalProcessed++;
             }
@@ -105,7 +119,8 @@ public class AttendanceCalculationService : IAttendanceCalculationService
         return recordId;
     }
 
-    public async Task ScheduleOneDayAsync(long employeeId, DateTime scheduleDate, long operatorId = 0, long? existingRecordId = null)
+    public async Task ScheduleOneDayAsync(long employeeId, DateTime scheduleDate, long operatorId = 0, long? existingRecordId = null,
+        IReadOnlyList<AttendancePlanRefClass>? planRefClasses = null, IReadOnlyList<AttendancePlanTime>? planTimes = null)
     {
         _logger.LogDebug("ScheduleOneDay: emp={EmpId}, date={Date}", employeeId, scheduleDate.ToString("yyyy-MM-dd"));
 
@@ -141,8 +156,13 @@ public class AttendanceCalculationService : IAttendanceCalculationService
         long? classId = null;
         long? dayTypeId = null;
 
-        var planRefClasses = await _repo.GetPlanRefClassesAsync(null);
-        var planTimes = await _repo.GetPlanTimesAsync();
+        // C1 修复：排班配置（计划班次/计划时间）由调用方批量预加载后传入，
+        // 原实现每员工每天循环内都 GetPlanRefClassesAsync(null)+GetPlanTimesAsync() 全表加载（N+1）。
+        // 未传入时回退到逐次加载，保持单日调用语义不变。
+        if (planRefClasses == null)
+            planRefClasses = (await _repo.GetPlanRefClassesAsync(null)).ToList();
+        if (planTimes == null)
+            planTimes = (await _repo.GetPlanTimesAsync()).ToList();
 
         var currentRef = planRefClasses
             .FirstOrDefault(r => r.PeriodNo == period2 && r.ClassId == activeScheme.ClassId);
@@ -189,18 +209,18 @@ public class AttendanceCalculationService : IAttendanceCalculationService
         if (holiday != null)
         {
             if (holiday.BTime is null || holiday.BTime == TimeSpan.Zero)
-                dayTypeId = 5;
+                dayTypeId = DayTypeFullRest;
             else
-                dayTypeId = 1;
+                dayTypeId = DayTypeNormal;
 
-            planId = (holiday.BTime is null || holiday.BTime == TimeSpan.Zero) ? 12 : 11;
+            planId = (holiday.BTime is null || holiday.BTime == TimeSpan.Zero) ? PlanFullRest : PlanNormal;
             bTime = holiday.BTime;
             eTime = holiday.ETime;
             _logger.LogDebug("Holiday override: {Name}, dayType={DayType}, planId={PlanId}", holiday.SName, dayTypeId, planId);
         }
 
-        //if (holiday != null && (planId == 11 || planId == 12) && scheduleDate.DayOfWeek == DayOfWeek.Saturday)
-        if ( (planId == 11 || planId == 12) && scheduleDate.DayOfWeek == DayOfWeek.Saturday)
+        //if (holiday != null && (planId == PlanNormal || planId == PlanFullRest) && scheduleDate.DayOfWeek == DayOfWeek.Saturday)
+        if ((planId == PlanNormal || planId == PlanFullRest) && scheduleDate.DayOfWeek == DayOfWeek.Saturday)
         {
             period2 = await ResetSchedulePeriodAsync(employeeId, scheduleDate, period2);
         }
@@ -299,7 +319,7 @@ public class AttendanceCalculationService : IAttendanceCalculationService
         int bOverTime;
         int eOverTime;
 
-        if (planId == 7 || planId == 8 || planId == 12)
+        if (planId == PlanSpecialOvertime || planId == PlanSpecialOvertime2 || planId == PlanFullRest)
         {
             bOverTime = 0;
             eOverTime = bAttTime == TimeSpan.Zero || eAttTime == TimeSpan.Zero

@@ -307,60 +307,28 @@ public class VouchModifyService : IVouchModifyService
         _logger.LogInformation("[BatchUpdateDispatchDate] 操作人={Op}({OpId}), 共 {Count} 条, 自动计算={AutoCalc}, 目标日期={NewDate}",
             operatorName, operatorId, request.Dlids.Count, request.AutoCalculate, request.NewDate.ToString("yyyy-MM-dd"));
 
-        var result = new VouchModifyBatchResult { TotalCount = request.Dlids.Count };
-
         if (request.AutoCalculate)
         {
             request.NewDate = CalculateFirstSundayOfNextMonth();
             _logger.LogInformation("[BatchUpdateDispatchDate] 自动计算目标日期为: {NewDate}", request.NewDate.ToString("yyyy-MM-dd"));
         }
 
-        foreach (var dlid in request.Dlids)
-        {
-            try
+        // D1 修复：批量执行骨架抽取（与 BatchUpdateDispatchCustomer 共用，消除逐字复制的循环/统计/异常逻辑）
+        return await ExecuteBatchDispatchCoreAsync(
+            request.Dlids, "BatchUpdateDispatchDate", operatorId, operatorName,
+            dlid => _vouchRepo.UpdateDispatchDateAsync(dlid, request.NewDate),
+            async dlid => new VouchModifyLog
             {
-                var isUnverified = await _vouchRepo.IsDispatchUnverifiedAsync(dlid);
-                if (!isUnverified)
-                {
-                    _logger.LogWarning("[BatchUpdateDispatchDate] 单据 {Dlid} 已审核，跳过", dlid);
-                    result.Failures.Add(new BatchFailItem { Dlid = dlid, DlCode = "", ErrorMessage = "单据已审核" });
-                    continue;
-                }
-
-                var success = await _vouchRepo.UpdateDispatchDateAsync(dlid, request.NewDate);
-                if (success)
-                {
-                    result.SuccessCount++;
-                    await _logRepo.AddAsync(new VouchModifyLog
-                    {
-                        VouchType = "dispatch",
-                        VouchId = dlid,
-                        VouchCode = await ResolveVouchCodeAsync("dispatch", dlid),
-                        FieldName = "dDate",
-                        OldValue = null,
-                        NewValue = request.NewDate.ToString("yyyy-MM-dd"),
-                        OperatorId = operatorId,
-                        OperatorName = operatorName,
-                        Status = "SUCCESS"
-                    });
-                }
-                else
-                {
-                    _logger.LogWarning("[BatchUpdateDispatchDate] 单据 {Dlid} 更新失败", dlid);
-                    result.Failures.Add(new BatchFailItem { Dlid = dlid, DlCode = "", ErrorMessage = "更新失败" });
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "[BatchUpdateDispatchDate] 单据 {Dlid} 异常", dlid);
-                result.Failures.Add(new BatchFailItem { Dlid = dlid, DlCode = "", ErrorMessage = ex.Message });
-            }
-        }
-
-        result.FailCount = result.TotalCount - result.SuccessCount;
-        _logger.LogInformation("[BatchUpdateDispatchDate] 批量修改完成: 成功 {Success}/{Total} 条",
-            result.SuccessCount, result.TotalCount);
-        return result;
+                VouchType = "dispatch",
+                VouchId = dlid,
+                VouchCode = await ResolveVouchCodeAsync("dispatch", dlid),
+                FieldName = "dDate",
+                OldValue = null,
+                NewValue = request.NewDate.ToString("yyyy-MM-dd"),
+                OperatorId = operatorId,
+                OperatorName = operatorName,
+                Status = "SUCCESS"
+            });
     }
 
     // ==================== 批量修改发货单客户 ====================
@@ -371,63 +339,98 @@ public class VouchModifyService : IVouchModifyService
         _logger.LogInformation("[BatchUpdateDispatchCustomer] 操作人={Op}({OpId}), 共 {Count} 条, 新客户={NewCusCode}/{NewCusName}",
             operatorName, operatorId, request.Dlids.Count, request.NewCusCode, request.NewCusName);
 
-        var result = new VouchModifyBatchResult { TotalCount = request.Dlids.Count };
+        // D1 修复：批量与单笔校验一致——新客户编码为空时直接失败，避免空值查询产生误导性错误
+        if (string.IsNullOrWhiteSpace(request.NewCusCode))
+        {
+            return new VouchModifyBatchResult
+            {
+                TotalCount = request.Dlids.Count,
+                Failures = { new BatchFailItem { Dlid = 0, DlCode = "", ErrorMessage = "新客户编码不能为空" } },
+                FailCount = request.Dlids.Count
+            };
+        }
 
         // 校验客户是否存在
         var customer = await _vouchRepo.GetCustomerReferenceAsync(request.NewCusCode);
         if (customer == null)
         {
             _logger.LogWarning("[BatchUpdateDispatchCustomer] 客户编码 {Code} 不存在", request.NewCusCode);
-            result.Failures.Add(new BatchFailItem { Dlid = 0, DlCode = "", ErrorMessage = $"客户编码 {request.NewCusCode} 不存在" });
-            result.FailCount = result.TotalCount;
-            return result;
+            return new VouchModifyBatchResult
+            {
+                TotalCount = request.Dlids.Count,
+                Failures = { new BatchFailItem { Dlid = 0, DlCode = "", ErrorMessage = $"客户编码 {request.NewCusCode} 不存在" } },
+                FailCount = request.Dlids.Count
+            };
         }
 
-        foreach (var dlid in request.Dlids)
+        // D1 修复：批量执行骨架抽取（与 BatchUpdateDispatchDate 共用）
+        return await ExecuteBatchDispatchCoreAsync(
+            request.Dlids, "BatchUpdateDispatchCustomer", operatorId, operatorName,
+            dlid => _vouchRepo.UpdateDispatchCustomerAsync(dlid, request.NewCusCode, request.NewCusName),
+            async dlid => new VouchModifyLog
+            {
+                VouchType = "dispatch",
+                VouchId = dlid,
+                VouchCode = await ResolveVouchCodeAsync("dispatch", dlid),
+                FieldName = "cCusCode",
+                OldValue = request.OldCusCode,
+                NewValue = request.NewCusCode,
+                OperatorId = operatorId,
+                OperatorName = operatorName,
+                Status = "SUCCESS"
+            });
+    }
+
+    /// <summary>
+    /// D1 修复：批量修改发货单公共执行骨架。
+    /// 逐单执行「未审核校验 → 更新 → 写日志」并统计成功/失败/异常，被
+    /// BatchUpdateDispatchDateAsync / BatchUpdateDispatchCustomerAsync 共用，
+    /// 消除两个批量方法逐字复制的循环体。
+    /// </summary>
+    private async Task<VouchModifyBatchResult> ExecuteBatchDispatchCoreAsync(
+        IReadOnlyCollection<int> dlids,
+        string operation,
+        long operatorId,
+        string operatorName,
+        Func<int, Task<bool>> updateAction,
+        Func<int, Task<VouchModifyLog>> buildLogAction)
+    {
+        var result = new VouchModifyBatchResult { TotalCount = dlids.Count };
+
+        foreach (var dlid in dlids)
         {
             try
             {
                 var isUnverified = await _vouchRepo.IsDispatchUnverifiedAsync(dlid);
                 if (!isUnverified)
                 {
-                    _logger.LogWarning("[BatchUpdateDispatchCustomer] 单据 {Dlid} 已审核，跳过", dlid);
+                    _logger.LogWarning("[{Operation}] 单据 {Dlid} 已审核，跳过", operation, dlid);
                     result.Failures.Add(new BatchFailItem { Dlid = dlid, DlCode = "", ErrorMessage = "单据已审核" });
                     continue;
                 }
 
-                var success = await _vouchRepo.UpdateDispatchCustomerAsync(dlid, request.NewCusCode, request.NewCusName);
+                var success = await updateAction(dlid);
                 if (success)
                 {
                     result.SuccessCount++;
-                    await _logRepo.AddAsync(new VouchModifyLog
-                    {
-                        VouchType = "dispatch",
-                        VouchId = dlid,
-                        VouchCode = await ResolveVouchCodeAsync("dispatch", dlid),
-                        FieldName = "cCusCode",
-                        OldValue = request.OldCusCode,
-                        NewValue = request.NewCusCode,
-                        OperatorId = operatorId,
-                        OperatorName = operatorName,
-                        Status = "SUCCESS"
-                    });
+                    await _logRepo.AddAsync(await buildLogAction(dlid));
                 }
                 else
                 {
-                    _logger.LogWarning("[BatchUpdateDispatchCustomer] 单据 {Dlid} 更新失败", dlid);
+                    _logger.LogWarning("[{Operation}] 单据 {Dlid} 更新失败", operation, dlid);
                     result.Failures.Add(new BatchFailItem { Dlid = dlid, DlCode = "", ErrorMessage = "更新失败" });
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[BatchUpdateDispatchCustomer] 单据 {Dlid} 异常", dlid);
+                _logger.LogError(ex, "[{Operation}] 单据 {Dlid} 异常", operation, dlid);
                 result.Failures.Add(new BatchFailItem { Dlid = dlid, DlCode = "", ErrorMessage = ex.Message });
             }
         }
 
         result.FailCount = result.TotalCount - result.SuccessCount;
-        _logger.LogInformation("[BatchUpdateDispatchCustomer] 批量修改完成: 成功 {Success}/{Total} 条",
-            result.SuccessCount, result.TotalCount);
+        _logger.LogInformation("[{Operation}] 批量修改完成: 成功 {Success}/{Total} 条",
+            operation, result.SuccessCount, result.TotalCount);
         return result;
     }
 

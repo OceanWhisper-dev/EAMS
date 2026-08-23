@@ -577,8 +577,20 @@ public class AttendanceService : IAttendanceService
                 }
                 else
                 {
-                    try { await SyncCardRecordsFromDingTalkAsync(request.BeginDate, request.EndDate, operatorId, attEmp.HwattEmployeeId?.ToString()); }
-                    catch (Exception ex) { _logger.LogWarning(ex, "自动同步钉钉打卡记录失败，继续执行导入"); }
+                    // 钉钉源员工：从缓存表按姓名匹配真实钉钉 UserId 后同步。
+                    // 原实现传 attEmp.HwattEmployeeId?.ToString()——钉钉 UserId 非纯数字时该字段为空，
+                    // 传 null 会触发 SyncCardRecordsFromDingTalkAsync 全量同步所有员工打卡（单员工导入变全量拉取）。
+                    var dingtalkCached = await _attendanceRepository.GetDingTalkEmployeesFromCacheAsync();
+                    var matchedDingtalk = dingtalkCached.FirstOrDefault(d => d.UserName == attEmp.EmployeeName);
+                    if (matchedDingtalk != null)
+                    {
+                        try { await SyncCardRecordsFromDingTalkAsync(request.BeginDate, request.EndDate, operatorId, matchedDingtalk.UserId); }
+                        catch (Exception ex) { _logger.LogWarning(ex, "自动同步钉钉打卡记录失败，继续执行导入"); }
+                    }
+                    else
+                    {
+                        _logger.LogWarning("自动同步钉钉打卡记录跳过：钉钉缓存表中未找到员工 {EmployeeName} 的账号", attEmp.EmployeeName);
+                    }
                 }
             }
         }
@@ -591,6 +603,10 @@ public class AttendanceService : IAttendanceService
             if (sysEmp?.ResignationDate != null)
                 resignationDate = sysEmp.ResignationDate.Value;
         }
+
+        // C1 修复：排班配置循环外预加载一次（避免每员工每天循环内 N+1 全表加载）
+        var planRefClasses = (await _attendanceRepository.GetPlanRefClassesAsync(null)).ToList();
+        var planTimes = (await _attendanceRepository.GetPlanTimesAsync()).ToList();
 
         int count = 0;
         for (var date = request.BeginDate; date <= request.EndDate; date = date.AddDays(1))
@@ -609,7 +625,7 @@ public class AttendanceService : IAttendanceService
             }
 
             var recordId = await _calcService.SaveAttendanceRecordAsync(request.EmployeeId.Value, date, cardBegin, cardEnd, operatorId);
-            await _calcService.ScheduleOneDayAsync(request.EmployeeId.Value, date, operatorId, recordId);
+            await _calcService.ScheduleOneDayAsync(request.EmployeeId.Value, date, operatorId, recordId, planRefClasses, planTimes);
             await _calcService.ReCalculateOneDayAsync(request.EmployeeId.Value, date, recordId);
             count++;
         }
@@ -660,6 +676,10 @@ public class AttendanceService : IAttendanceService
         int processedEmployees = 0;
         int lastReportedProgress = 0;
 
+        // C1 修复：排班配置循环外预加载一次（避免每员工每天循环内 N+1 全表加载）
+        var planRefClasses = (await _attendanceRepository.GetPlanRefClassesAsync(null)).ToList();
+        var planTimes = (await _attendanceRepository.GetPlanTimesAsync()).ToList();
+
         foreach (var empId in employeeIds)
         {
             // 检查该员工是否有离职日期
@@ -687,7 +707,7 @@ public class AttendanceService : IAttendanceService
                 }
 
                 var recordId = await _calcService.SaveAttendanceRecordAsync(empId, date, cardBegin, cardEnd, operatorId);
-                await _calcService.ScheduleOneDayAsync(empId, date, operatorId, recordId);
+                await _calcService.ScheduleOneDayAsync(empId, date, operatorId, recordId, planRefClasses, planTimes);
                 await _calcService.ReCalculateOneDayAsync(empId, date, recordId);
                 totalCount++;
             }

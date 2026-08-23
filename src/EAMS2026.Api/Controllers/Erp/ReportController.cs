@@ -72,7 +72,7 @@ public class ReportController : BaseController
         if (!await _reportService.CheckPermissionAsync(id, GetUserId(), "view"))
             return Fail("无权限查看该报表");
         var data = await _reportService.GetReportDetailAsync(id);
-        return data != null ? Success(data) : Fail("报表不存在");
+        return data != null ? Success(data) : NotFound(new { success = false, message = "报表不存在" });
     }
 
     /// <summary>创建报表</summary>
@@ -219,7 +219,7 @@ public class ReportController : BaseController
     public async Task<IActionResult> GetDataSource(long id)
     {
         var data = await _reportService.GetDataSourceAsync(id);
-        return data != null ? Success(data) : Fail("数据源不存在");
+        return data != null ? Success(data) : NotFound(new { success = false, message = "数据源不存在" });
     }
 
     /// <summary>创建数据源</summary>
@@ -331,9 +331,9 @@ public class ReportController : BaseController
         return ok ? Success(null, msg) : Fail(msg);
     }
 
-    /// <summary>删除报表权限</summary>
-    [HttpDelete("permissions/{permissionId}")]
-    public async Task<IActionResult> DeleteReportPermission(long permissionId)
+    /// <summary>删除报表权限（层级统一为 {id}/permissions/{permissionId}）</summary>
+    [HttpDelete("{id}/permissions/{permissionId}")]
+    public async Task<IActionResult> DeleteReportPermission(long id, long permissionId)
     {
         var (ok, msg) = await _reportService.DeleteReportPermissionAsync(permissionId);
         return ok ? Success(null, msg) : Fail(msg);
@@ -349,20 +349,22 @@ public class ReportController : BaseController
         return Success(list);
     }
 
-    /// <summary>保存透视表配置</summary>
-    [HttpPost("pivots")]
-    public async Task<IActionResult> SavePivotView([FromBody] SavePivotViewRequest request)
+    /// <summary>保存透视表配置（层级统一为 {id}/pivots）</summary>
+    [HttpPost("{id}/pivots")]
+    public async Task<IActionResult> SavePivotView(long id, [FromBody] SavePivotViewRequest request)
     {
+        if (id != request.ReportId)
+            return Fail("路由ID与请求体ReportId不一致");
         var (ok, msg, pivotId) = await _reportService.SavePivotViewAsync(request, GetUserId());
         return ok ? Success(new { id = pivotId }, msg) : Fail(msg);
     }
 
-    /// <summary>删除透视表配置</summary>
-    [HttpDelete("pivots/{id}")]
-    public async Task<IActionResult> DeletePivotView(long id)
+    /// <summary>删除透视表配置（层级统一为 {id}/pivots/{pivotViewId}）</summary>
+    [HttpDelete("{id}/pivots/{pivotViewId}")]
+    public async Task<IActionResult> DeletePivotView(long id, long pivotViewId)
     {
         var userId = GetUserId();
-        var (ok, msg) = await _reportService.DeletePivotViewAsync(id, userId);
+        var (ok, msg) = await _reportService.DeletePivotViewAsync(pivotViewId, userId);
         return ok ? Success(null, msg) : Fail(msg);
     }
 
@@ -408,20 +410,22 @@ public class ReportController : BaseController
         return Success(list);
     }
 
-    /// <summary>保存数据表视图</summary>
-    [HttpPost("table-views")]
-    public async Task<IActionResult> SaveTableView([FromBody] SaveTableViewRequest request)
+    /// <summary>保存数据表视图（层级统一为 {id}/table-views）</summary>
+    [HttpPost("{id}/table-views")]
+    public async Task<IActionResult> SaveTableView(long id, [FromBody] SaveTableViewRequest request)
     {
+        if (id != request.ReportId)
+            return Fail("路由ID与请求体ReportId不一致");
         var (ok, msg, viewId) = await _reportService.SaveTableViewAsync(request, GetUserId());
         return ok ? Success(new { id = viewId }, msg) : Fail(msg);
     }
 
-    /// <summary>删除数据表视图</summary>
-    [HttpDelete("table-views/{id}")]
-    public async Task<IActionResult> DeleteTableView(long id)
+    /// <summary>删除数据表视图（层级统一为 {id}/table-views/{viewId}）</summary>
+    [HttpDelete("{id}/table-views/{viewId}")]
+    public async Task<IActionResult> DeleteTableView(long id, long viewId)
     {
         var userId = GetUserId();
-        var (ok, msg) = await _reportService.DeleteTableViewAsync(id, userId);
+        var (ok, msg) = await _reportService.DeleteTableViewAsync(viewId, userId);
         return ok ? Success(null, msg) : Fail(msg);
     }
 

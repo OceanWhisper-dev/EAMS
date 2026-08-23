@@ -5,6 +5,7 @@ using EAMS2026.Domain.Entities.System;
 using EAMS2026.Domain.Entities.Attendance;
 using EAMS2026.Domain.Enums;
 using EAMS2026.Domain.Interfaces.Repositories.Attendance;
+using EAMS2026.Domain.Interfaces.Repositories.System;
 using EAMS2026.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -31,6 +32,7 @@ public class ImportExportController : BaseController
     private readonly IPermissionService _permissionService;
     private readonly IAttendanceRepository _attendanceRepository;
     private readonly IAuthorizationService _authorizationService;
+    private readonly IUserRepository _userRepository;
 
     /// <summary>导入/导出模块 → 所需权限码映射（S1 安全加固：任意登录用户不再可导入导出任意模块）</summary>
     private static readonly Dictionary<string, string> ModulePermissionMap = new(StringComparer.OrdinalIgnoreCase)
@@ -56,7 +58,8 @@ public class ImportExportController : BaseController
         IRoleService roleService,
         IPermissionService permissionService,
         IAttendanceRepository attendanceRepository,
-        IAuthorizationService authorizationService)
+        IAuthorizationService authorizationService,
+        IUserRepository userRepository)
     {
         _excelService = excelService;
         _departmentService = departmentService;
@@ -66,6 +69,7 @@ public class ImportExportController : BaseController
         _permissionService = permissionService;
         _attendanceRepository = attendanceRepository;
         _authorizationService = authorizationService;
+        _userRepository = userRepository;
     }
 
     /// <summary>校验当前用户是否有指定模块的导入/导出权限</summary>
@@ -655,7 +659,9 @@ public class ImportExportController : BaseController
                         resolvedEmployeeId = emp.Id;
                 }
 
-                var existingUser = await _userService.GetByUsernameAsync(username);
+                // 注意：此处必须走仓储层而非 IUserService.GetByUsernameAsync（后者已脱敏 PasswordHash）。
+                // 导入覆盖场景需要完整实体：行内未提供密码时保留原密码哈希，避免把用户密码清空。
+                var existingUser = await _userRepository.GetByUsernameAsync(username);
                 if (existingUser != null)
                 {
                     if (!overwrite)

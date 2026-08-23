@@ -151,7 +151,7 @@ import { useAuthStore } from '@/stores/auth'
 import { Document } from '@element-plus/icons-vue'
 import DynamicFormRenderer from './components/DynamicFormRenderer.vue'
 import { PERM } from '@/permissions'
-import { sanitizeContentData } from '@/utils/sanitize'
+import { sanitizeContentData, sanitizePrintHtml } from '@/utils/sanitize'
 
 const route = useRoute()
 const router = useRouter()
@@ -341,7 +341,11 @@ async function doPrint() {
     await signFormApi.logPrint(selectedPrintTplId.value, detail.value.id)
     const w = window.open('', '_blank')
     if (!w) { ElMessage.warning('请允许弹出窗口'); return }
-    w.document.write(previewHtml.value)
+    // XSS 防御：打印预览 HTML 由后端返回（含富文本内容），写入新窗口前必须净化。
+    // 【防回归警告】此处必须用打印专用 sanitizePrintHtml，禁止改回 sanitizeHtml：
+    // 展示白名单不含 style/link 标签与 class/style 属性，会剥离打印模板全部样式，
+    // 曾导致浏览器打印预览样式全无。安全底线（script/iframe/on*/危险协议）二者一致。
+    w.document.write(sanitizePrintHtml(previewHtml.value))
     w.document.close()
     w.focus()
     setTimeout(() => { w.print() }, 300)
@@ -361,6 +365,10 @@ onMounted(() => loadDetail())
 
 // 路由参数变化时重新加载（从一条签呈切换到另一条）
 watch(() => route.params.id, () => {
+  // 防回归：MainLayout keep-alive 会缓存本组件实例，其 watch 监听全局 route.params.id；
+  // 跳转到其它带 :id 参数的路由（如报表查看 erp/reports/view/:id）时会被误触发，
+  // 曾导致用报表 id 请求签呈详情接口报 400「签呈不存在」。仅当停留在签呈详情页才加载。
+  if (route.name !== 'SignFormDetail') return
   loadDetail()
 })
 </script>

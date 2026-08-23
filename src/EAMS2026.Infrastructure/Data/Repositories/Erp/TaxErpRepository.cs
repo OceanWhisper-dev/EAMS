@@ -183,9 +183,9 @@ public class TaxErpRepository : ITaxErpRepository
             if (!string.IsNullOrWhiteSpace(param.CusName)) { where.Add("(ccusname LIKE @CusName OR ccuscode LIKE @CusName)"); dp.Add("CusName", $"%{param.CusName}%"); }
             var whereClause = where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : "";
 
-            var total = await conn.ExecuteScalarAsync<int>(
-                $"SELECT COUNT(1) FROM DispatchList {whereClause}", dp);
-
+            // C4 修复：count + rows 合并为单次查询（COUNT(*) OVER() 窗口函数取总数），
+            // 原实现分别执行 COUNT(1) 与 ROW_NUMBER 查询，每页重复两次全表聚合子查询。
+            // SQL Server 2005+ 支持窗口函数；单次查询避免重复扫描 DispatchLists 聚合。
             dp.Add("Offset", (param.Page - 1) * param.PageSize);
             dp.Add("PageSize", param.PageSize);
             // 旧版 SQL Server(U8)不支持 OFFSET/FETCH,用 ROW_NUMBER() 兼容分页
@@ -194,6 +194,7 @@ public class TaxErpRepository : ITaxErpRepository
                         SELECT dl.dlid AS Dlid, dl.cdlcode AS CDLCode, dl.ccuscode AS CCusCode,
                                dl.ccusname AS CCusName, dl.ddate AS DDate, dl.cdefine12 AS CDefine12,
                                dsum.erp_je AS ErpJe,
+                               COUNT(*) OVER() AS TotalCount,
                                ROW_NUMBER() OVER (ORDER BY dl.ddate DESC, dl.cdlcode) AS rn
                         FROM DispatchList dl
                         LEFT JOIN (
@@ -203,7 +204,10 @@ public class TaxErpRepository : ITaxErpRepository
                     ) t
                     WHERE rn BETWEEN @Offset + 1 AND @Offset + @PageSize", dp);
 
-            return (rows.ToList(), total);
+            var list = rows.ToList();
+            // 窗口函数保证所有行 TotalCount 相同；无行时兜底为 0
+            var total = list.Count > 0 ? (int)(list[0].TotalCount ?? 0) : 0;
+            return (list, total);
         }, "QueryDispatchSearch") ?? (new List<TaxDispatchSearchRowDto>(), 0);
     }
 
@@ -366,6 +370,9 @@ public class TaxErpRepository : ITaxErpRepository
             var sql = $"INSERT INTO {_checkingLogTable} (orderid, cdlcode, checkTime, generationTime, idlsid) " +
                       "VALUES (@OrderId, @Cdlcode, @CheckTime, GETDATE(), @Idlsid)";
             // orderid = 发票流水号（手工录入）：同一流水号的多行归并开具一张税票（与 SP 按 orderid 分组一致）
+            // C2 修复：整批写入包在事务中——原实现循环逐条 INSERT 无事务，
+            // 中途失败会残留部分数据，导致 SP 生成时勾选明细与本地不一致。
+            using var tx = conn.BeginTransaction();
             foreach (var it in items)
             {
                 await conn.ExecuteAsync(sql, new
@@ -374,8 +381,9 @@ public class TaxErpRepository : ITaxErpRepository
                     it.Cdlcode,
                     CheckTime = checkTime,
                     it.Idlsid
-                });
+                }, tx);
             }
+            tx.Commit();
             return true;
         }, "WriteCheckingLog", false);
     }

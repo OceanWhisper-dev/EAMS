@@ -175,12 +175,12 @@ export const taxBatchInvoiceApi = {
 
   /** 查询已生成批次的 idlsid 集合（前端颜色警示） */
   getGeneratedIdlsids(dateFrom?: string, dateTo?: string): Promise<ApiResult<number[]>> {
-    return api.get('/erp/tax-invoice/batch/generated-idsls', { params: { dateFrom, dateTo } })
+    return api.get('/erp/tax-invoice/batch/generated-idlsids', { params: { dateFrom, dateTo } })
   },
 
   /** 创建批次（勾选明细） */
   createBatch(request: TaxBatchCreateRequest): Promise<ApiResult<{ batchId: number }>> {
-    return api.post('/erp/tax-invoice/batch/create', request)
+    return api.post('/erp/tax-invoice/batch', request)
   },
 
   /** 执行生成（写 U8 中间表 → 调 SP → 结果落库） */
@@ -195,7 +195,7 @@ export const taxBatchInvoiceApi = {
 
   /** 批次历史 */
   listBatches(page: number, pageSize: number): Promise<ApiResult<PagedData<TaxBatchDto>>> {
-    return api.get('/erp/tax-invoice/batch/list', { params: { page, pageSize } })
+    return api.get('/erp/tax-invoice/batch', { params: { page, pageSize } })
   },
 
   /** 按模板版本导出开票 xlsx（返回文件流） */

@@ -55,6 +55,7 @@ export const PERM = {
   'oa-signform:template': 'oa-signform:template',
   'oa-signform:print-templates': 'oa-signform:print-templates',
   'oa-signform:settings': 'oa-signform:settings',
+  'oa-signform:contact': 'oa-signform:contact',
 
   // ===== 基础框架 =====
   'system-config': 'system-config',

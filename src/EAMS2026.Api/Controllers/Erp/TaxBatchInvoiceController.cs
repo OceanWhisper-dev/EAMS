@@ -33,7 +33,7 @@ public class TaxBatchInvoiceController : BaseController
     }
 
     /// <summary>查询已生成批次的 idlsid 集合（前端颜色警示）</summary>
-    [HttpGet("generated-idsls")]
+    [HttpGet("generated-idlsids")]
     public async Task<IActionResult> GetGeneratedIdlsids([FromQuery] DateTime? dateFrom, [FromQuery] DateTime? dateTo)
     {
         var ids = await _service.GetGeneratedIdlsidsAsync(dateFrom, dateTo);
@@ -42,9 +42,9 @@ public class TaxBatchInvoiceController : BaseController
 
     // ==================== 批次 ====================
 
-    /// <summary>创建批次（勾选明细）—— 按钮级权限：批量开票</summary>
+    /// <summary>创建批次（勾选明细）—— 按钮级权限：批量开票（POST 资源根路径，去掉冗余 create 动词）</summary>
     [Authorize(Policy = "erp_tax:batch-invoice")]
-    [HttpPost("create")]
+    [HttpPost]
     public async Task<IActionResult> CreateBatch([FromBody] TaxBatchCreateRequest request)
     {
         var batchId = await _service.CreateBatchAsync(request, GetUserId());
@@ -65,11 +65,11 @@ public class TaxBatchInvoiceController : BaseController
     public async Task<IActionResult> GetBatch(long id)
     {
         var batch = await _service.GetBatchAsync(id);
-        return batch == null ? Fail("批次不存在") : Success(batch);
+        return batch == null ? NotFound(new { success = false, message = "批次不存在" }) : Success(batch);
     }
 
-    /// <summary>批次历史（分页）</summary>
-    [HttpGet("list")]
+    /// <summary>批次历史（分页）（GET 资源根路径，去掉冗余 list 动词）</summary>
+    [HttpGet]
     public async Task<IActionResult> ListBatches([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
         return Success(await _service.ListBatchesAsync(page, pageSize));

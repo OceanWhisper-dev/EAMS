@@ -30,8 +30,7 @@ public class DelDispatchController : BaseController
         return Success(status);
     }
 
-    /// <summary>预览切换（返回变更摘要，不执行）</summary>
-    [Authorize(Policy = "erp-deldispatch:toggle")]
+    /// <summary>预览切换（返回变更摘要，不执行——纯只读，任意登录用户可看，与 status 一致）</summary>
     [HttpPost("preview-toggle")]
     public async Task<IActionResult> PreviewToggle([FromBody] ToggleProtectionRequest request)
     {

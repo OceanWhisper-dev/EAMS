@@ -414,7 +414,9 @@ export function useReportViewer() {
     if (report.value?.filters) {
       const urlFilters = report.value.filters.filter(f => f.controlType === 'select' && f.dataUrl)
       await Promise.all(urlFilters.map(async (f) => {
-        if (!f.dataUrl) return
+        // 安全守卫：dataUrl 仅允许站内 /api/ 相对路径（服务端保存时亦校验），
+        // 数据库历史数据可能含外部地址，前端二次拦截避免直连任意 URL
+        if (!f.dataUrl || !f.dataUrl.startsWith('/api/')) return
         try {
           const res = await request.get(f.dataUrl)
           const data = res.data
@@ -472,6 +474,10 @@ export function useReportViewer() {
 
   // 路由参数变化时重新加载报表（支持同一页面切换不同报表）
   watch(() => route.params.id, (newId) => {
+    // 防回归：MainLayout keep-alive 会缓存 ReportViewer 组件实例，其 watch 监听全局
+    // route.params.id；跳转到其它带 :id 参数的路由（如签呈详情）时会被误触发，
+    // 曾导致用非报表 id 请求报表接口报错。仅当停留在报表查看路由才加载。
+    if (route.name !== 'ReportViewer') return
     if (newId) {
       loadReport(Number(newId))
     }
@@ -765,7 +771,8 @@ export function useReportViewer() {
   /** 删除视图 */
   async function handleDeleteTableView(id: number) {
     try {
-      await reportApi.deleteTableView(id)
+      if (!report.value) return
+      await reportApi.deleteTableView(report.value.id, id)
       ElMessage.success('已删除')
       await loadTableViews()
     } catch (e) {

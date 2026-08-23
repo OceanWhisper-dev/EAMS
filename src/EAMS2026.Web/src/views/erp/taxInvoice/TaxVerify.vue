@@ -371,7 +371,10 @@ function formatMoney(v: number | null) {
 }
 
 function rels(dp: TaxVerifyGroupDispatchDto): RelWithSel[] {
-  return (dp.relations as RelWithSel[]).map(r => ({ ...r, _sel: r._sel ?? false }))
+  // 性能修复：原实现每次调用都 map 拷贝整个 relations 数组，而模板中
+  // selectedCount/allSelected/partialSelected 每行渲染多次调用 rels()，数据量大时反复重建数组。
+  // _sel 已在数据加载时统一初始化为 false，后续均为原地修改，直接返回原数组引用即可。
+  return dp.relations as RelWithSel[]
 }
 
 function verifiedCount(dp: TaxVerifyGroupDispatchDto) {

@@ -210,8 +210,8 @@ export const attendanceApi = {
   getDataPermissionModules: () => api.get('/data-permission/modules'),
   getDataPermissionRules: (module: string) => api.get(`/data-permission/rules/${module}`),
   getAllDataPermissionRules: () => api.get('/data-permission/rules'),
-  saveDataPermissionRule: (module: string, data: { roleId: number; dataScope: string; departmentId?: number; targetType?: string; targetIds?: string[] }) =>
-    api.post(`/data-permission/rules/${module}/save`, data),
+  saveDataPermissionRule: (module: string, data: any) =>
+    api.put(`/data-permission/rules/${module}`, data),
   deleteDataPermissionRule: (id: number) =>
     api.delete(`/data-permission/rules/${id}`)
 }

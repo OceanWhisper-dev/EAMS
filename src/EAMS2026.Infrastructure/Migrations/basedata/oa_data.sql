@@ -477,6 +477,24 @@ UPDATE sys_permissions
 SET name = '新建签呈（含编辑）', updated_at = NOW()
 WHERE code = 'oa-signform:create' AND is_deleted = FALSE;
 
+-- 3.1 联系人映射独立权限码（原前端复用 oa-signform:create，职能不符，独立授权）
+INSERT INTO sys_permissions (name, code, type, parent_id, sort_order, is_deleted, created_at, created_by, updated_at, updated_by)
+SELECT '联系人映射', 'oa-signform:contact', 'button',
+       (SELECT id FROM sys_permissions WHERE code = 'oa-signform' AND is_deleted = FALSE LIMIT 1),
+       6, FALSE, NOW(), 1, NOW(), 1
+WHERE NOT EXISTS (SELECT 1 FROM sys_permissions WHERE code = 'oa-signform:contact' AND is_deleted = FALSE);
+
+-- 3.2 联系人映射权限授予超级管理员角色（角色ID=1）
+INSERT INTO sys_role_permissions (role_id, permission_id)
+SELECT 1, p.id
+FROM sys_permissions p
+WHERE p.code = 'oa-signform:contact'
+  AND p.is_deleted = FALSE
+  AND NOT EXISTS (
+    SELECT 1 FROM sys_role_permissions rp
+    WHERE rp.role_id = 1 AND rp.permission_id = p.id
+  );
+
 -- 4. 调整排序：view(1) create(2) approve(3) delete(4) template(5)
 UPDATE sys_permissions SET sort_order = 2, updated_at = NOW() WHERE code = 'oa-signform:create' AND is_deleted = FALSE;
 UPDATE sys_permissions SET sort_order = 3, updated_at = NOW() WHERE code = 'oa-signform:approve' AND is_deleted = FALSE;

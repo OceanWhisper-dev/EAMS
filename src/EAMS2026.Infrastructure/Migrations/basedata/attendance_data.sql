@@ -113,14 +113,21 @@ WHERE id NOT IN (
 );
 
 -- 幂等：先 DROP IF EXISTS 再 ADD（PostgreSQL 不支持 ADD CONSTRAINT IF NOT EXISTS）
+-- 命名统一（②修复）：历史脚本用 uq_attendance_hwatt_card_records_employee_time，
+-- 与 schema/attendance_schema.sql（含并入的 M12 兜底块）的
+-- uq_attendance_hwatt_card_records_emp_time 不一致，已统一为 _emp_time；
+-- 两个旧名均清理，避免已部署库残留旧约束产生重复唯一索引。
 ALTER TABLE attendance_hwatt_card_records
 DROP CONSTRAINT IF EXISTS uq_attendance_hwatt_card_records_employee_time;
 
 ALTER TABLE attendance_hwatt_card_records
-ADD CONSTRAINT uq_attendance_hwatt_card_records_employee_time
+DROP CONSTRAINT IF EXISTS uq_attendance_hwatt_card_records_emp_time;
+
+ALTER TABLE attendance_hwatt_card_records
+ADD CONSTRAINT uq_attendance_hwatt_card_records_emp_time
 UNIQUE (employee_id, card_time);
 
-COMMENT ON CONSTRAINT uq_attendance_hwatt_card_records_employee_time
+COMMENT ON CONSTRAINT uq_attendance_hwatt_card_records_emp_time
 ON attendance_hwatt_card_records IS '同一员工同一时间只能有一条打卡记录';
 
 -- ============================================================

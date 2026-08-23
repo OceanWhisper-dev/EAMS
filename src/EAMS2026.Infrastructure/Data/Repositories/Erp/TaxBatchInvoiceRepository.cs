@@ -267,8 +267,20 @@ public class TaxBatchInvoiceRepository : ITaxBatchInvoiceRepository
                      sheet_names AS SheetNamesJson, active, created_at AS CreatedAt
               FROM erp_tax_template ORDER BY id DESC");
         var list = rows.Select(r => { r.SheetNames = ParseSheetNames(r.SheetNamesJson); return r; }).ToList();
-        foreach (var t in list)
-            t.ColumnMaps = await GetColumnMapsAsync(t.Id);
+        if (list.Count > 0)
+        {
+            // C5 修复：一次 IN 查询批量加载全部模板的列映射，替代逐模板 GetColumnMapsAsync（N+1，每项新开连接）
+            var templateIds = list.Select(t => t.Id).ToArray();
+            var maps = (await conn.QueryAsync<TaxTemplateColumnMapDto>(
+                @"SELECT template_id AS TemplateId, sheet_index AS SheetIndex, template_col AS TemplateCol,
+                         template_col_idx AS TemplateColIdx, result_set AS ResultSet, source_field AS SourceField, map_status AS MapStatus
+                  FROM erp_tax_template_column_map
+                  WHERE template_id = ANY(@TemplateIds)
+                  ORDER BY sheet_index, template_col_idx",
+                new { TemplateIds = templateIds })).ToList();
+            foreach (var t in list)
+                t.ColumnMaps = maps.Where(m => m.TemplateId == t.Id).ToList();
+        }
         return list;
     }
 

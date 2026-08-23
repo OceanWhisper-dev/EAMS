@@ -45,7 +45,8 @@ public static class ModulePermissionCodes
         "oa-signform",
         "oa-signform:create", "oa-signform:approve",
         "oa-signform:delete", "oa-signform:template",
-        "oa-signform:print-templates", "oa-signform:settings"
+        "oa-signform:print-templates", "oa-signform:settings",
+        "oa-signform:contact"
     };
 
     /// <summary>全部权限码（按模块汇总）</summary>

@@ -102,6 +102,67 @@ public class UserRepository : IUserRepository
         return users;
     }
 
+    public async Task<(IEnumerable<User> Items, int Total)> GetPagedWithRolesAsync(int page, int pageSize, string? keyword)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+
+        // 关键词：匹配用户名或角色码（IS NULL 分支避免空关键词生成多余条件）
+        var filter = "";
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            filter = @" AND (u.username ILIKE @Pattern OR EXISTS (
+                            SELECT 1 FROM sys_user_roles ur2
+                            INNER JOIN sys_roles r2 ON ur2.role_id = r2.id
+                            WHERE ur2.user_id = u.id AND r2.is_deleted = FALSE
+                              AND r2.code ILIKE @Pattern))";
+        }
+
+        var total = await conn.ExecuteScalarAsync<int>(
+            $"SELECT COUNT(*) FROM sys_users u WHERE u.is_deleted = FALSE{filter}",
+            new { Pattern = $"%{keyword}%" });
+
+        var sql = $@"SELECT u.*, e.name AS employee_name
+                     FROM sys_users u
+                     LEFT JOIN sys_employees e ON u.employee_id = e.id
+                     WHERE u.is_deleted = FALSE{filter}
+                     ORDER BY u.username
+                     LIMIT @Limit OFFSET @Offset";
+        var users = (await conn.QueryAsync<User>(sql,
+            new { Pattern = $"%{keyword}%", Limit = pageSize, Offset = (page - 1) * pageSize })).ToList();
+        if (!users.Any()) return (users, total);
+
+        var userIds = users.Select(u => u.Id).ToArray();
+        var roleSql = @"SELECT ur.user_id, r.id, r.name, r.code, r.description, r.status
+                        FROM sys_user_roles ur
+                        INNER JOIN sys_roles r ON ur.role_id = r.id
+                        WHERE ur.user_id = ANY(@UserIds) AND r.is_deleted = FALSE";
+        var roleData = await conn.QueryAsync(roleSql, new { UserIds = userIds });
+
+        var roleDict = new Dictionary<long, List<Role>>();
+        foreach (var row in roleData)
+        {
+            long uid = (long)row.user_id;
+            if (!roleDict.ContainsKey(uid))
+                roleDict[uid] = new List<Role>();
+            roleDict[uid].Add(new Role
+            {
+                Id = row.id,
+                Name = row.name,
+                Code = row.code,
+                Description = row.description,
+                Status = row.status
+            });
+        }
+
+        foreach (var user in users)
+        {
+            if (roleDict.TryGetValue(user.Id, out var roles))
+                user.Roles = roles;
+        }
+
+        return (users, total);
+    }
+
     public async Task<User?> GetByIdAsync(long id)
     {
         using var conn = _connectionFactory.CreateConnection();

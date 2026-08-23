@@ -170,12 +170,15 @@ export const dictApi = {
 
 export const authApi = {
   getProfile: () => api.get('/auth/profile'),
-  updateProfile: (data: { phone?: string; email?: string; position?: string }) => api.put('/auth/profile', data)
+  updateProfile: (data: { phone?: string; email?: string; position?: string }) => api.put('/auth/profile', data),
+  changePassword: (data: { oldPassword: string; newPassword: string }) => api.post('/auth/change-password', data)
 }
 
 export const operationLogApi = {
   getPaged: (params: { page: number; pageSize: number; module?: string; startDate?: string; endDate?: string }) =>
     api.get('/operation-log', { params }),
   getMine: (params: { page: number; pageSize: number }) =>
-    api.get('/operation-log/mine', { params })
+    api.get('/operation-log/mine', { params }),
+  clear: (params: { beforeDate?: string; userId?: number }) =>
+    api.delete('/operation-log/clear', { params })
 }

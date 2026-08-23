@@ -101,24 +101,25 @@ public class SignFormService : ISignFormService
 
         var names = new HashSet<string>(StringComparer.Ordinal);
 
-        // 部门目标 → 该部门员工姓名
-        if (result.DepartmentIds is { Count: > 0 })
-        {
-            foreach (var deptId in result.DepartmentIds)
-            {
-                var emps = await _employeeRepository.GetByDepartmentIdAsync(deptId);
-                foreach (var emp in emps)
-                    if (!string.IsNullOrWhiteSpace(emp.Name)) names.Add(emp.Name);
-            }
-        }
-
-        // 员工目标（SELF 时 EmployeeIds 含本人）→ 员工姓名
-        if (result.EmployeeIds is { Count: > 0 })
+        // 部门目标 → 该部门员工姓名（C1 修复：一次加载全量员工后内存分组，
+        // 替代 foreach 部门逐条 GetByDepartmentIdAsync 的 N+1 查询；员工表量级小）
+        var hasDeptTarget = result.DepartmentIds is { Count: > 0 };
+        var hasEmpTarget = result.EmployeeIds is { Count: > 0 };
+        if (hasDeptTarget || hasEmpTarget)
         {
             var all = await _employeeRepository.GetAllAsync();
-            var empsById = all.Where(e => result.EmployeeIds.Contains(e.Id)).ToList();
-            foreach (var emp in empsById)
-                if (!string.IsNullOrWhiteSpace(emp.Name)) names.Add(emp.Name);
+            if (hasDeptTarget)
+            {
+                var deptIds = new HashSet<long>(result.DepartmentIds!);
+                foreach (var emp in all.Where(e => e.DepartmentId.HasValue && deptIds.Contains(e.DepartmentId.Value)))
+                    if (!string.IsNullOrWhiteSpace(emp.Name)) names.Add(emp.Name);
+            }
+            if (hasEmpTarget)
+            {
+                var empIds = new HashSet<long>(result.EmployeeIds!);
+                foreach (var emp in all.Where(e => empIds.Contains(e.Id)))
+                    if (!string.IsNullOrWhiteSpace(emp.Name)) names.Add(emp.Name);
+            }
         }
 
         // 销售员目标 → 销售员姓名（与 attender 存储语义一致：经办人姓名）

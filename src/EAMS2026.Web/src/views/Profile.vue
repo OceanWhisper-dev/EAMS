@@ -168,7 +168,7 @@ async function handleChangePassword() {
   if (!valid) return
   changingPwd.value = true
   try {
-    const res: any = await request.post('/auth/change-password', {
+    const res: any = await authApi.changePassword({
       oldPassword: pwdForm.value.oldPassword,
       newPassword: pwdForm.value.newPassword
     })

@@ -53,7 +53,7 @@ public class VouchModifyController : BaseController
     public async Task<IActionResult> GetDispatch(string dlcode)
     {
         var dispatch = await _service.GetDispatchByCodeAsync(dlcode);
-        return dispatch == null ? Fail("发货单不存在") : Success(dispatch);
+        return dispatch == null ? NotFound(new { success = false, message = "发货单不存在" }) : Success(dispatch);
     }
 
     /// <summary>检查销售订单是否有已审核的发货单</summary>
@@ -113,7 +113,7 @@ public class VouchModifyController : BaseController
     public async Task<IActionResult> CustomerRef(string code)
     {
         var customer = await _service.GetCustomerReferenceAsync(code);
-        return customer == null ? Fail("客户不存在") : Success(customer);
+        return customer == null ? NotFound(new { success = false, message = "客户不存在" }) : Success(customer);
     }
 
     // ==================== 日志查询 ====================

@@ -577,7 +577,9 @@ async function loadTestOptions() {
   // 加载 select 类型的动态选项（dataUrl）
   const urlFilters = form.value.filters.filter(f => f.controlType === 'select' && f.dataUrl)
   await Promise.all(urlFilters.map(async (f) => {
-    if (!f.dataUrl) return
+    // 安全守卫：dataUrl 仅允许站内 /api/ 相对路径（服务端保存时亦校验），
+    // 数据库历史数据可能含外部地址，前端二次拦截避免直连任意 URL
+    if (!f.dataUrl || !f.dataUrl.startsWith('/api/')) return
     try {
       const res = await request.get(f.dataUrl)
       const data = res.data

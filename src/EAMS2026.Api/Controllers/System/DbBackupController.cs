@@ -97,7 +97,7 @@ public class DbBackupController : BaseController
     {
         var (ok, filePath, fileName) = await _service.DownloadAsync(id, GetUserId());
         if (!ok || string.IsNullOrEmpty(filePath))
-            return Fail("备份文件不存在或已被清理");
+            return NotFound(new { success = false, message = "备份文件不存在或已被清理" });
         // Q1 修复：远程模式拉回的 temp_ 临时文件在响应发送完成后删除（防本地 backups/ 累积）
         if (Path.GetFileName(filePath).StartsWith("temp_", StringComparison.OrdinalIgnoreCase))
         {

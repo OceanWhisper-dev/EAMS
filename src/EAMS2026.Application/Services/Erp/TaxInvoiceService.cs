@@ -709,10 +709,21 @@ public partial class TaxInvoiceService : ITaxInvoiceService
             try
             {
                 var verifiedRefs = await _taxRepo.GetTaxRefErpsByErpMainIdAsync(erpMainId);
+                var verifiedList = verifiedRefs.Where(r => r.Verified).ToList();
+                // C1 修复：批量加载其它税票主表（N+1 → 单次 IN 查询），避免逐条 GetMainAsync
+                var otherTaxIds = verifiedList
+                    .Where(r => r.TaxId != taxId)
+                    .Select(r => r.TaxId)
+                    .Distinct()
+                    .ToList();
+                var otherMains = otherTaxIds.Count > 0
+                    ? (await _taxRepo.GetMainsByIdsAsync(otherTaxIds)).ToDictionary(m => m.Id)
+                    : new Dictionary<long, TaxBillMain>();
+
                 var taxNos = new List<string>();
-                foreach (var r in verifiedRefs.Where(r => r.Verified))
+                foreach (var r in verifiedList)
                 {
-                    var m = r.TaxId == taxId ? taxMain : await _taxRepo.GetMainAsync(r.TaxId);
+                    var m = r.TaxId == taxId ? taxMain : (otherMains.TryGetValue(r.TaxId, out var om) ? om : null);
                     var no = m?.Sdphm ?? m?.Fphm;
                     if (!string.IsNullOrEmpty(no) && !taxNos.Contains(no))
                         taxNos.Add(no);
@@ -746,7 +757,7 @@ public partial class TaxInvoiceService : ITaxInvoiceService
         return true;
     }
 
-    public async Task<bool> DeleteTaxRefErpAsync(long taxId, long? erpMainId = null)
+    public async Task<bool> DeleteTaxRefErpAsync(long taxId, long? erpMainId, long operatorId)
     {
         // 数据一致性（防回归：勿移除）——删除「已核销关联」前必须先取消核销并回写 ERP，
         // 否则 ERP 发货单 cdefine12 会残留已删除的税票号且本地/ERP 永久不一致。
@@ -757,7 +768,7 @@ public partial class TaxInvoiceService : ITaxInvoiceService
                 ?? await _taxRepo.GetTaxRefErpAsync(taxId, erpMainId.Value, "Y");
             if (ref_ != null && ref_.Verified)
             {
-                await UpdateVerificationAsync(taxId, erpMainId.Value, ref_.ErpVouchType, false, 0);
+                await UpdateVerificationAsync(taxId, erpMainId.Value, ref_.ErpVouchType, false, operatorId);
             }
             return await _taxRepo.DeleteTaxRefErpAsync(taxId, erpMainId.Value);
         }
@@ -767,7 +778,7 @@ public partial class TaxInvoiceService : ITaxInvoiceService
             var refs = await _taxRepo.GetTaxRefErpsAsync(taxId);
             foreach (var r_ in refs.Where(r => r.Verified))
             {
-                await UpdateVerificationAsync(taxId, r_.ErpMainId, r_.ErpVouchType, false, 0);
+                await UpdateVerificationAsync(taxId, r_.ErpMainId, r_.ErpVouchType, false, operatorId);
             }
             return await _taxRepo.DeleteTaxRefErpAsync(taxId);
         }

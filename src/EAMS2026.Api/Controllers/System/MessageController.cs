@@ -42,6 +42,12 @@ public class MessageController : BaseController
         return Success(new { messages, total });
     }
 
+    /// <summary>
+    /// 查询当前用户未读消息数（全局布局角标轮询用）。
+    /// 设计说明：本端点为任意登录用户可读的"个人未读数"（仅返回当前用户自己的计数，
+    /// 由 GetUserId 隔离，无越权面），故不挂 message 菜单策略——否则无 message 菜单
+    /// 权限的用户在主布局轮询时会被 403 拦截，角标永远不显示。
+    /// </summary>
     [HttpGet("unread-count")]
     public async Task<IActionResult> GetUnreadCount()
     {

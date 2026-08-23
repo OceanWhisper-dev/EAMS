@@ -58,7 +58,8 @@ public class DataPermissionController : BaseController
         return Success(rules);
     }
 
-    [HttpPost("rules/{module}/save")]
+    /// <summary>保存数据权限规则（PUT 更新语义，去掉冗余的 save 动词）</summary>
+    [HttpPut("rules/{module}")]
     public async Task<IActionResult> SaveRule(string module, [FromBody] SaveRuleRequest request)
     {
         var ok = await _dataPermissionService.SaveRuleAsync(request.RoleId, module, request.DataScope, GetUserId(),

@@ -259,7 +259,7 @@ export const signFormApi = {
     return api.post(`/oa/print-templates/${tplId}/print/${signFormId}`)
   },
   getPrintLogs(signFormId: number): Promise<ApiResult<any[]>> {
-    return api.get(`/oa/print-logs/${signFormId}`)
+    return api.get(`/oa/print-templates/logs/${signFormId}`)
   }
 }
 
