@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     EAMS2026 Git 提交辅助脚本 — 遵循 Conventional Commits 规范
 .DESCRIPTION

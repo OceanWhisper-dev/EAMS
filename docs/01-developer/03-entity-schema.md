@@ -1,6 +1,6 @@
 # 数据库实体定义
 
-> 属于：01-developer | 类型：version-locked | 文档版本：v0.6.2026.1016
+> 属于：01-developer | 类型：version-locked | 文档版本：v0.8.26289.08010
 
 ---
 

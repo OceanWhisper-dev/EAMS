@@ -6,7 +6,7 @@
     支持配置脱敏、数据库备份、版本自动命名。
     可选同步数据库备份到发布包 publish/{Version}/database/。
 .PARAMETER Version
-    备份版本标识，默认自动生成（如 v0.4.2026.0630_20260624-1430）
+    备份版本标识，默认自动生成（如 v0.8.26289.08010_20260624-1430）
 .PARAMETER BackupDir
     备份输出目录，默认 backups\{Version}
 .PARAMETER SkipDatabase
@@ -19,10 +19,10 @@
     发布包根目录，默认 publish/{Version}，需配合 -UpdatePublishDump 使用
 .EXAMPLE
     .\scripts\backup.ps1
-    .\scripts\backup.ps1 -Version "v0.4.2026.0630_20260624-1430"
+    .\scripts\backup.ps1 -Version "v0.8.26289.08010_20260624-1430"
     .\scripts\backup.ps1 -SkipDatabase
     .\scripts\backup.ps1 -UpdatePublishDump
-    .\scripts\backup.ps1 -Version "v0.4.2026.0630_20260624-1430" -UpdatePublishDump -PublishDir "publish/v0.4.2026.0630_20260624-1430"
+    .\scripts\backup.ps1 -Version "v0.8.26289.08010_20260624-1430" -UpdatePublishDump -PublishDir "publish/v0.8.26289.08010_20260624-1430"
 #>
 
 param(
