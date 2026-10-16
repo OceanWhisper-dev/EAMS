@@ -99,6 +99,23 @@ Response: Excel 文件（`Content-Disposition: attachment`）
 - `POST /batch/{id}/export` 导出批次
 - `POST /batch/template/upload` 上传开票模板、`POST /batch/template/{id}/mapping` 列映射、`POST /batch/template/{id}/activate` 启用模板
 
+## ERP 发货签回 API（`/api/erp/dispatch-signback`）🆕 v0.6.2026.1016
+
+页面级权限 `erp_dispatch`，按钮级权限见各行。设计：侧边栏仅 `erp_dispatch`（叶子菜单 `/erp/dispatch-signback`，页面内 5 Tab）与 `erp_dispatch:operator`（并列菜单 `/erp/dispatch-operator`）两个入口；assign/signback/query/over/report 为页面内 Tab 权限码（button，无 path）。
+
+- `GET /main?isSignback=&cdlcode=&cusName=&cShipAddress=&dateFrom=&dateTo=&delivered=` 签回主列表（isSignback=true 已签回 / false 未签回）
+- `GET /details?dlid=` 签回明细
+- `GET /tracking?dlcode=` 发货跟踪（权限 `erp_dispatch:over`）
+- `POST /assign` 派工/取消派工（body `DispatchAssignRequest`；权限 `erp_dispatch:assign`，返回受影响行数）
+- `POST /signback` 单条明细签回登记（body `DispatchSignbackRequest`；权限 `erp_dispatch:signback`）
+- `POST /signback-all?dlid=` 整单签回（全部明细按发货数量签回；权限 `erp_dispatch:signback`）
+- `POST /signback-all-batch` 批量整单签回（body `DispatchSignbackBatchRequest` → `{succeeded, skipped}`，已签回/已结束自动跳过）
+- `POST /signback-cancel?dlid=` 取消签回（整单明细清零、状态恢复；已发货结束单据拒绝）
+- `POST /over` 发货结束/取消结束（body `DispatchOverRequest{dlcode,isOver,...}`；权限 `erp_dispatch:over`）
+- `GET /operators` 送货人字典（派工下拉）；`GET /operators/all`、`POST /operators`、`PUT /operators`、`DELETE /operators/{id}` 送货人维护（权限 `erp_dispatch:operator`）
+
+> 写 U8 原表（DispatchList/DispatchLists 的 signback/sender、SignbackOver 等）受下方「U8 ERP 数据操作安全约束」约束。
+
 ## OA 签呈 API（`/api/oa/sign-forms`）
 
 ### POST /api/oa/sign-forms

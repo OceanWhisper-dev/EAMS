@@ -194,6 +194,23 @@
 | erp_settings_datasource | ERP 数据源设置 |
 | erp_settings_salesperson | ERP 业务员映射设置 |
 
+### erp_dispatch_operator（发货签回送货人字典）🆕 v0.6.2026.1016
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | SERIAL | 主键 |
+| operator_code | VARCHAR(50) | 操作员编码（唯一） |
+| operator_name | VARCHAR(100) | 操作员姓名（送货人） |
+| operator_phone | VARCHAR(50) | 联系电话 |
+| is_sender | BOOLEAN | 是否送货人（TRUE 出现在派工下拉） |
+| is_warehouse_manager | BOOLEAN | 是否仓库管理员 |
+| is_payee | BOOLEAN | 是否收款人 |
+| order_index | SMALLINT | 显示排序 |
+| is_deleted | BOOLEAN | 软删除 |
+
+> 迁移自原 WinForms appdata.LogisticsOperator（appdata 不纳入版本管理，本地维护）。DDL 见 `Migrations/schema/dispatch_signback_schema.sql`；菜单/权限种子见 `Migrations/basedata/dispatch_signback_data.sql`（erp_dispatch 叶子菜单 + 5 个页面内 Tab 权限码 + 送货人字典并列菜单）。
+> 同版本新增报表种子（写入 `erp_rpt_report` 等表，非新表）：当日送货汇总表 id=50001、当日送货明细 id=50002——数据源为 U8 视图 `dflview_customReport_baseShipReport` / `dflview_customReport_sendDetails`，见 `Migrations/basedata/ship_summary_report_data.sql` / `ship_detail_report_data.sql`。
+
 > **表名前缀说明（v0.6 整理）**：系统管理表实际表名带 `sys_` 前缀且为复数（`sys_departments`、`sys_employees`、`sys_users`、`sys_roles`、`sys_permissions`、`sys_role_permissions`、`sys_user_roles`、`sys_dict_types`、`sys_dict_items`、`sys_messages`、`sys_operation_logs`、`sys_data_permission_rules`）；考勤表为复数（`attendance_day_types` 等）。上文为阅读方便省略前缀，以 `src/EAMS2026.Infrastructure/Migrations/schema/*.sql` 中的实际 DDL 为准。
 
 ## 4. OA 签呈表

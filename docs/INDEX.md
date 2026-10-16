@@ -20,6 +20,7 @@
 |---------|-------|
 | 搭建本地开发环境 | [`01-developer/_entry.md`](01-developer/_entry.md) |
 | 查某个 API 的路由和参数 | [`01-developer/04-api-routes.md`](01-developer/04-api-routes.md) |
+| 看发货签回/送货报表的设计 | [`01-developer/14-signback-send-delivery-report-design.md`](01-developer/14-signback-send-delivery-report-design.md) |
 | 看数据库表结构 | [`01-developer/03-entity-schema.md`](01-developer/03-entity-schema.md) |
 | 部署到新服务器 | [`02-deployer/_entry.md`](02-deployer/_entry.md) |
 | 备份数据库 | [`03-operator/01-backup-restore.md`](03-operator/01-backup-restore.md) |

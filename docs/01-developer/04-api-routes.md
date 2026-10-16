@@ -200,6 +200,27 @@
 | POST | /api/erp/del-dispatch/toggle | 切换删除开关 | erp-deldispatch:toggle |
 | POST | /api/erp/del-dispatch/create-trigger | 创建触发器 | erp-deldispatch:toggle |
 
+## ERP 发货签回模块 🆕 v0.6.2026.1016
+
+基础路径：`/api/erp/dispatch-signback`（Web 化迁移自 WinFormsErpDispatchSignback，方案 A）
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/erp/dispatch-signback/main | 签回主列表（isSignback=true 已签回/false 未签回；发货单号/客户/地址模糊 + 日期范围 + delivered） | erp_dispatch |
+| GET | /api/erp/dispatch-signback/details | 签回明细（按发货单 dlid） | erp_dispatch |
+| GET | /api/erp/dispatch-signback/tracking | 发货跟踪（按发货单号） | erp_dispatch:over |
+| POST | /api/erp/dispatch-signback/assign | 派工/取消派工 | erp_dispatch:assign |
+| POST | /api/erp/dispatch-signback/signback | 签回登记（单条明细） | erp_dispatch:signback |
+| POST | /api/erp/dispatch-signback/signback-all | 整单签回（全部明细按发货数量签回） | erp_dispatch:signback |
+| POST | /api/erp/dispatch-signback/signback-all-batch | 批量整单签回（自动跳过已签回/已结束单据） | erp_dispatch:signback |
+| POST | /api/erp/dispatch-signback/signback-cancel | 取消签回（整单清零；已发货结束单据拒绝） | erp_dispatch:signback |
+| POST | /api/erp/dispatch-signback/over | 发货结束/取消结束 | erp_dispatch:over |
+| GET | /api/erp/dispatch-signback/operators | 送货人字典（派工下拉用） | erp_dispatch |
+| GET | /api/erp/dispatch-signback/operators/all | 全部送货人（含非送货人/已删除，维护页用） | erp_dispatch:operator |
+| POST | /api/erp/dispatch-signback/operators | 新增送货人 | erp_dispatch:operator |
+| PUT | /api/erp/dispatch-signback/operators | 更新送货人 | erp_dispatch:operator |
+| DELETE | /api/erp/dispatch-signback/operators/{id} | 软删除送货人 | erp_dispatch:operator |
+
 ## OA审批/签呈模块
 
 基础路径：`/api/oa/sign-forms`

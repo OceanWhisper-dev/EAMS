@@ -63,10 +63,11 @@
 | 17 | erp_rpt_table_view_share | 表格视图分享 |
 | 18 | erp_settings_datasource | ERP 设置-数据源 |
 | 19 | erp_settings_salesperson | ERP 设置-业务员 |
+| 20 | erp_dispatch_operator | 发货签回送货人字典（🆕 v0.6.2026.1016，DDL 见 Migrations/schema/dispatch_signback_schema.sql） |
 
 ### 外部数据库（只读）
 
 | 数据库 | 类型 | 说明 |
 |--------|------|------|
 | HWATT (SQL Server) | 外部只读 | 考勤打卡原始数据 |
-| U8 ERP (SQL Server) | 外部只读 | 销售订单/发货单/客户 |
+| U8 ERP (SQL Server) | 外部读写（受安全约束） | 销售订单/发货单/客户/存货：报表只读；签回（signback/sender）、税票回写、开票信息修复为受控写，见 03-api-contract 安全约束节 |
