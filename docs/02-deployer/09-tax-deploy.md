@@ -161,6 +161,58 @@ SELECT 'customer_info', count(*) FROM tax_customer_info;
 - SP 用 `ALTER PROCEDURE`，保留现有授权，无 DROP 窗口期
 - 执行后核对输出中的校验提示（临时表 + SP 参数）
 
+### 阶段 4.1（可选）：基础数据定时修复存储过程
+
+> 目标：把「税票管理-基础数据」页的"检查修复 U8"（客户开票信息 / 商品税收编码）做成存储过程，用 SQL Server 计划任务定时执行，无人值守地把 EAMS 维护的开票信息修复回 U8 档案（U8 界面改脏的、U8 后补建的客户）。
+
+**环境前提（三库分工，SQL Server 2005 同服务器）**：
+
+| 库 | 角色 | 本功能涉及对象 |
+|----|------|----------------|
+| `ufdata_008`（辅助库，账套号非 008 时替换为实际库名） | 本功能**全部对象**集中于此（跨年度存活） | 基准表 `tax_CustomerInfo` / `tax_GoodsTaxCode`（原表**即基准**，不新建、不种子拷贝）；配置表 `tax_RepairConfig`（单行=当前生产库名）；日志表 `tax_RepairRun`/`tax_RepairLog`；三个 SP |
+| `ufdata_008_2026`（U8 年度生产库） | 仅被**跨库引用** | 修复目标 `Customer` / `inventory`；**本脚本不在生产库建任何对象**（生产库零自研对象，贴近 U8 原状） |
+| `eams2026`（PostgreSQL） | EAMS 本地基础数据权威 | `tax_customer_info` / `tax_goods_tax_code`（页面读写） |
+
+**为什么 SP 放辅助库而不是生产库**：生产库 `dfl*` 对象均为自研（非 U8 原版）、每年年结转后需手动重建；修复 SP 放辅助库后，生产库零自研对象、Agent 作业建一次永不动、年结只 `UPDATE tax_RepairConfig` 一行。生产库名经动态 SQL 拼三段名引用（同服务器跨库读写在 2005 合法；2005 限制的是跨**服务器** TVF）。
+
+**数据流**：
+
+```
+EAMS 页面保存/导入 ─► PG（本地权威）─► ufdata_008 基准表（同步 upsert；清空基础数据时同步清空）
+                                        │ 计划任务（Agent，每日）
+                                        ▼
+ufdata_008.dbo.dflproc_taxRepairBaseData ─► 读 tax_RepairConfig 取生产库名
+                                       ─► 动态 SQL 跨库覆盖 <生产库>.Customer / inventory.cinvdefine5
+                                       └──► 辅助库 tax_RepairRun / tax_RepairLog（执行日志）
+```
+
+```sql
+-- 执行上下文：U8SRV / ufdata_008（辅助库，sqlcmd -d ufdata_008 -f 65001）
+-- 文件：scripts/tax-repair-u8-sqlserver2005.sql
+-- 内容（SQL Server 2005 兼容，幂等，可重复执行）：
+--   1) 配置表 tax_RepairConfig（种子值 ufdata_008_2026；年结只 UPDATE 这一行）
+--   2) 日志表 tax_RepairRun / tax_RepairLog（建在辅助库；每次执行汇总 + 未修复明细）
+--   3) 部署自检（本库只读：基准表存在性/行数、autoid 列形态、配置的生产库名存在）
+--   4) dflproc_taxRepairCustomerU8：读本库 tax_CustomerInfo，动态 SQL 跨库覆盖生产库 Customer 六字段
+--      （cCusName 匹配 0 行记日志不修改；同名多行全部覆盖）
+--   5) dflproc_taxRepairGoodsU8：读本库 tax_GoodsTaxCode，动态 SQL 跨库覆盖生产库 inventory.cinvdefine5
+--      （生产库无此分类记日志不修改；空编码/空值不参与）
+--   6) 入口 dflproc_taxRepairBaseData：顺序执行客户→商品，单项失败不影响另一项
+--   7) 一次性清理上一版误建在生产库的日志表/SP（幂等，可忽略无输出）
+--   8) （可选）Agent 作业注册段（辅助库内执行，@database_name 固定辅助库）
+```
+
+- **修复语义与页面"检查修复 U8"按钮一致**（以 EAMS 实际执行行为为准）：客户 `cCusName` 匹配 0 行仅记日志、匹配 ≥1 行（含同名）覆盖写六字段；商品分类存在即覆盖写 `cinvdefine5`（已有值也覆盖，空编码/空税收编码不参与）
+- **基准数据来源**：EAMS 保存/Excel 导入成功后自动 upsert 到辅助库基准表（应用侧已内置，默认 `ufdata_{ErpSettings:AccountSet}.dbo.*`，可经 `ErpSettings:BaseDataTables` 显式覆盖）；清空基础数据时先清基准表再清 PG（防旧基准回写）
+- **执行脚本输出检查**：`[错误]` 行表示辅助库基准表缺失或配置的生产库名不存在；`[警告]` 行表示 `autoid` 为 NOT NULL 且非 IDENTITY、无默认值——按提示先 `ALTER TABLE dbo.tax_CustomerInfo ALTER COLUMN autoid INT NULL` 再继续
+- **年度切换（两步）**：U8 新年新建 `ufdata_008_2027` 后：
+  1. `UPDATE ufdata_008.dbo.tax_RepairConfig SET u8_db_name = N'ufdata_008_2027'`（SP 自动读新库，**计划任务本身不动**）
+  2. 新年度生产库给计划任务登录授权 `UPDATE Customer / inventory`（旧库授权随旧库保留）
+  辅助库对象（基准/配置/日志/SP）跨年度存活无需重建；生产库自研 `dfl*` 视图/函数仍按原流程在新年度库手动重建（与本脚本无关）
+- **计划任务注册**：2005 的 Agent 是**按库注册**——在**辅助库 `ufdata_008`** 内执行脚本第八节的 `sp_add_job` 段（时间按需改）；U8 服务器未开 Agent 则用 Windows 计划任务：`sqlcmd -S u8srv -d ufdata_008 -f 65001 -Q "EXEC dbo.dflproc_taxRepairBaseData"`
+- **权限**（动态 SQL 以调用者身份执行，非 SP 拥有者）：计划任务所用 SQL 登录需对**辅助库**有 `EXECUTE dflproc_taxRepairBaseData` + 基准表/配置表 SELECT + 日志表 INSERT，对**生产库**有 `Customer` / `inventory` 的 UPDATE；EAMS 应用账号需对**辅助库**两张基准表有 SELECT + INSERT + UPDATE（保存/导入时同步）
+- 执行完手动跑一次 `EXEC dbo.dflproc_taxRepairBaseData`（辅助库），查 `tax_RepairRun` 确认 scanned/repaired/unrepaired 符合预期
+
 ### 阶段 5：应用部署（API + 前端）
 
 ```powershell
@@ -181,6 +233,7 @@ SELECT 'customer_info', count(*) FROM tax_customer_info;
 - [ ] 模板管理：上传金税模板 → 自动列映射 → 保存成功
 - [ ] 基础数据：商品税收编码 / 客户开票信息 可见，Excel 导入可用
 - [ ] 批量开票生成后，U8 `tax_CheckingLog` 有对应批次 `checkTime` 数据，SP 结果集正常
+- [ ]（可选）在基础数据页保存/导入一条记录后，辅助库 `ufdata_008.dbo.tax_CustomerInfo` / `tax_GoodsTaxCode` 有对应基准行；在辅助库手动 `EXEC dbo.dflproc_taxRepairBaseData` 后 `tax_RepairRun` 有记录，且生产库 `Customer` / `inventory` 对应字段被覆盖
 
 #### 权限
 - [ ] `super_admin` 可见全部税票菜单/按钮（005/007/008 已自动授权 role_id=1）
@@ -198,7 +251,8 @@ SELECT 'customer_info', count(*) FROM tax_customer_info;
 | 层 | 回滚操作 |
 |----|----------|
 | PostgreSQL | `pg_restore -U postgres -d eams2026 <阶段0备份.dump>`（推荐，一次还原）<br>或手动：`DROP TABLE IF EXISTS erp_tax_* , tax_* ; DROP VIEW IF EXISTS v_erp_tax_invoice, v_erp_tax_main_verification;` 再删 `sys_permissions` 中 `erp_tax%` 记录及 `sys_role_permissions` 关联 |
-| U8 SQL Server | 恢复旧版 SP（备份 `dflproc_taxGenerateTaxInvoiceData` 定义）+ `DROP TABLE dbo.tax_CheckingLog` |
+| U8 SQL Server（阶段 4） | 恢复旧版 SP（备份 `dflproc_taxGenerateTaxInvoiceData` 定义）+ `DROP TABLE dbo.tax_CheckingLog`（生产库 `ufdata_008_2026` 内） |
+| U8 SQL Server（阶段 4.1 定时修复，可选） | 辅助库 `ufdata_008` 内：停用/删除 Agent 作业 `税票基础数据检查修复U8`；`DROP PROCEDURE dbo.dflproc_taxRepairBaseData, dbo.dflproc_taxRepairCustomerU8, dbo.dflproc_taxRepairGoodsU8; DROP TABLE dbo.tax_RepairConfig, dbo.tax_RepairRun, dbo.tax_RepairLog`（基准表 `tax_CustomerInfo`/`tax_GoodsTaxCode` 不删，EAMS 保存/导入仍在使用） |
 | 应用 | 用上一个发布包覆盖 `api/` 与 Nginx 静态目录，重启服务 |
 
 ---
@@ -212,4 +266,4 @@ SELECT 'customer_info', count(*) FROM tax_customer_info;
 5. **金税模板二进制在库里**（`erp_tax_template.file_bytes`）：模板通过 UI 上传，版本化管理；生产首次使用需人工上传一次金税模板。
 6. **凭据不落库**：密码走交互输入 / 参数，不写入脚本或文档。
 7. **迁移文件已整合**：税票模块已按 001-004 模式整合为 `005_TaxInvoice_Schema.sql` + `005_TaxInvoice_Data.sql` 两个文件，生产只跑这两个；原 006~013 已归档（`backups/sql-archive-20260813/`），不要在新环境单独执行。
-8. **U8 库名**：生产 U8 库是 `ufdata_008_2026`（非 `ufdata_008`），生产版脚本已按此编写，执行时确认连接的是生产库。
+8. **U8 库名**：生产 U8 库是 `ufdata_008_2026`（非 `ufdata_008`），阶段 4 生产版脚本在**生产库**内执行；阶段 4.1 修复脚本在**辅助库** `ufdata_008` 内执行（生产库名经 `tax_RepairConfig` 配置，年结只改这一行）。

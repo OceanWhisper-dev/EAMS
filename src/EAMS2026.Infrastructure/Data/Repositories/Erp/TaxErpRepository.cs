@@ -17,18 +17,33 @@ public class TaxErpRepository : ITaxErpRepository
     private readonly ILogger<TaxErpRepository> _logger;
     /// <summary>勾选明细中间表名（开发=ufdata_008.dbo.tax_CheckingLog；生产=本库 dbo.tax_CheckingLog）</summary>
     private readonly string _checkingLogTable;
+    /// <summary>基准表名（定时修复取数源，EAMS 保存/导入时 upsert 同步）</summary>
+    private readonly string _goodsBaselineTable;
+    private readonly string _customerBaselineTable;
 
-    public TaxErpRepository(ErpConnectionFactory erpConn, ILogger<TaxErpRepository> logger, string checkingLogTable)
+    public TaxErpRepository(ErpConnectionFactory erpConn, ILogger<TaxErpRepository> logger, string checkingLogTable,
+        string? goodsBaselineTable = null, string? customerBaselineTable = null)
     {
         _erpConn = erpConn;
         _logger = logger;
         _checkingLogTable = string.IsNullOrWhiteSpace(checkingLogTable)
             ? "ufdata_008.dbo.tax_CheckingLog"   // 默认开发阶段
             : checkingLogTable;
+        // 基准表默认在辅助库 ufdata_{账套}（由 DI 传入；辅助库原表即基准，见 scripts/tax-repair-u8-sqlserver2005.sql）
+        _goodsBaselineTable = NormalizeBaselineTable(goodsBaselineTable, "dbo.tax_GoodsTaxCode");
+        _customerBaselineTable = NormalizeBaselineTable(customerBaselineTable, "dbo.tax_CustomerInfo");
         // 安全校验：表名仅允许字母/数字/下划线/点号（表名会拼接进 SQL，防止配置被外部注入）
         // 注：必须用 global:: 限定，避免与同级命名空间 Repositories.System 冲突
         if (!global::System.Text.RegularExpressions.Regex.IsMatch(_checkingLogTable, @"^[A-Za-z0-9_.]+$"))
             throw new InvalidOperationException($"非法的勾选明细表名配置: {_checkingLogTable}");
+    }
+
+    private static string NormalizeBaselineTable(string? configured, string defaultValue)
+    {
+        var name = string.IsNullOrWhiteSpace(configured) ? defaultValue : configured.Trim();
+        if (!global::System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z0-9_.]+$"))
+            throw new InvalidOperationException($"非法的基准表名配置: {name}");
+        return name;
     }
 
     /// <summary>安全执行ERP查询，不可达时返回默认值</summary>
@@ -372,6 +387,9 @@ public class TaxErpRepository : ITaxErpRepository
             // orderid = 发票流水号（手工录入）：同一流水号的多行归并开具一张税票（与 SP 按 orderid 分组一致）
             // C2 修复：整批写入包在事务中——原实现循环逐条 INSERT 无事务，
             // 中途失败会残留部分数据，导致 SP 生成时勾选明细与本地不一致。
+            // 防回归：BeginTransaction 不会自动打开连接（Dapper 的 Execute/Query 才会），
+            // 必须先 Open()，否则 ODBC/SqlClient 均抛 "The connection is closed"，曾导致生成批次 500。
+            conn.Open();
             using var tx = conn.BeginTransaction();
             foreach (var it in items)
             {
@@ -437,5 +455,300 @@ public class TaxErpRepository : ITaxErpRepository
 
             return Task.FromResult(resultSets);
         }, "CallGenerateTaxInvoiceData");
+    }
+
+    public async Task BackfillInventoryTaxCodeAsync(IReadOnlyCollection<(string Cinvccode, string GoodsTaxCode)> items)
+    {
+        // 空值跳过：税收分类编码为空不回填，避免把 U8 已有值清掉
+        var valid = items.Where(i => !string.IsNullOrWhiteSpace(i.GoodsTaxCode)).ToList();
+        if (valid.Count == 0) return;
+
+        // SafeErpWriteAsync：ERP 写失败必须抛异常中止（防"本地已保存而 U8 未写"的静默不一致）
+        await SafeErpWriteAsync(async conn =>
+        {
+            foreach (var it in valid)
+            {
+                var affected = await conn.ExecuteAsync(
+                    "UPDATE inventory SET cinvdefine5 = @GoodsTaxCode WHERE cinvccode = @Cinvccode",
+                    new { it.Cinvccode, it.GoodsTaxCode });
+                if (affected == 0)
+                    throw new InvalidOperationException($"U8 中未找到存货分类 {it.Cinvccode}，未回填税收分类编码");
+            }
+            return true;
+        }, "BackfillInventoryTaxCode");
+    }
+
+    public async Task<TaxU8RepairResult> RepairInventoryTaxCodesAsync(IReadOnlyDictionary<string, string> cinvccodeToTaxCode)
+    {
+        var result = new TaxU8RepairResult();
+        var valid = cinvccodeToTaxCode
+            .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+            .ToList();
+        if (valid.Count == 0) return result;
+
+        // SafeErpWriteAsync：ERP 写失败必须抛异常中止（防"已统计成功但实际未写"的静默不一致）
+        await SafeErpWriteAsync(async conn =>
+        {
+            foreach (var kv in valid)
+            {
+                // 0) 分类是否存在：U8 中查不到该存货分类 → 未修复（本地无法定位 U8 行）
+                var exists = await conn.ExecuteScalarAsync<int>(
+                    "SELECT COUNT(1) FROM inventory WHERE cinvccode = @Cinvccode",
+                    new { Cinvccode = kv.Key });
+                if (exists == 0)
+                {
+                    result.Mismatch++;
+                    result.Unrepaired.Add(new TaxU8RepairItem
+                    {
+                        Key = kv.Key,
+                        Expected = kv.Value,
+                        U8Current = null,
+                        ReasonText = "U8 中未找到该存货分类"
+                    });
+                    continue;
+                }
+
+                // 1) 覆盖写（以本地为准，有值也覆盖）：与保存/导入回写原则一致
+                // （WHERE cinvccode 天然命中该分类下全部存货行）
+                var repaired = await conn.ExecuteAsync(
+                    @"UPDATE inventory SET cinvdefine5 = @GoodsTaxCode
+                      WHERE cinvccode = @Cinvccode",
+                    new { Cinvccode = kv.Key, GoodsTaxCode = kv.Value });
+                if (repaired > 0)
+                    result.Repaired += repaired;
+                else
+                {
+                    result.Mismatch++;
+                    result.Unrepaired.Add(new TaxU8RepairItem
+                    {
+                        Key = kv.Key,
+                        Expected = kv.Value,
+                        U8Current = null,
+                        ReasonText = "U8 存货更新影响 0 行"
+                    });
+                }
+            }
+            return result;
+        }, "RepairInventoryTaxCode");
+
+        return result;
+    }
+
+    public async Task<List<string>> BackfillCustomerInfoAsync(IReadOnlyCollection<TaxCustomerInfoDto> items)
+    {
+        // 空客户名称跳过：无法定位 U8 客户行
+        var valid = items.Where(i => !string.IsNullOrWhiteSpace(i.CustomerName)).ToList();
+        var notFound = new List<string>();
+        if (valid.Count == 0) return notFound;
+
+        // SafeErpWriteAsync：ERP 写失败必须抛异常中止（防"本地已保存而 U8 未写"的静默不一致）
+        await SafeErpWriteAsync(async conn =>
+        {
+            foreach (var it in valid)
+            {
+                // 匹配行数校验：0 行（客户不存在）跳过并记录，由调用方决定处理（导入跳过+统计 / 保存抛异常）；
+                // 1 行或多行（同名）均执行覆盖更新（WHERE cCusName 天然命中全部同名客户行）
+                var matchCount = await conn.ExecuteScalarAsync<int>(
+                    "SELECT COUNT(1) FROM Customer WHERE cCusName = @CustomerName",
+                    new { it.CustomerName });
+                if (matchCount == 0)
+                {
+                    notFound.Add(it.CustomerName);
+                    continue;
+                }
+
+                // 覆盖写（以本地为准，有值也覆盖）：taxpayer_id→cCusRegCode, address→cCusAddress,
+                // phone→cCusBP, bank_name→cCusBank, bank_account_number→cCusAccount, email→cCusEmail
+                var affected = await conn.ExecuteAsync(
+                    @"UPDATE Customer SET
+                        cCusRegCode = @TaxpayerId,
+                        cCusAddress = @Address,
+                        cCusBP = @Phone,
+                        cCusBank = @BankName,
+                        cCusAccount = @BankAccountNumber,
+                        cCusEmail = @Email
+                      WHERE cCusName = @CustomerName",
+                    new { it.CustomerName, it.TaxpayerId, it.Address, it.Phone, it.BankName, it.BankAccountNumber, it.Email });
+                if (affected == 0)
+                    throw new InvalidOperationException($"U8 客户 {it.CustomerName} 更新影响 0 行，未回写客户开票信息");
+            }
+            return true;
+        }, "BackfillCustomerInfo");
+
+        return notFound;
+    }
+
+    public async Task<TaxU8RepairResult> RepairCustomerInfosAsync(IReadOnlyCollection<TaxCustomerInfoDto> items)
+    {
+        var result = new TaxU8RepairResult();
+        var valid = items
+            .Where(i => !string.IsNullOrWhiteSpace(i.CustomerName))
+            .ToList();
+        if (valid.Count == 0) return result;
+
+        // SafeErpWriteAsync：ERP 写失败必须抛异常中止（防"已统计成功但实际未写"的静默不一致）
+        await SafeErpWriteAsync(async conn =>
+        {
+            foreach (var it in valid)
+            {
+                // 匹配行数校验：0 行（U8 无此客户）计入 Mismatch（未覆盖，仅统计不报错）；
+                // 1 行或多行（同名）均执行覆盖更新——WHERE cCusName 天然命中全部同名客户行
+                var matchCount = await conn.ExecuteScalarAsync<int>(
+                    "SELECT COUNT(1) FROM Customer WHERE cCusName = @CustomerName",
+                    new { it.CustomerName });
+                if (matchCount == 0)
+                {
+                    result.Mismatch++;
+                    result.Unrepaired.Add(new TaxU8RepairItem
+                    {
+                        Key = it.CustomerName,
+                        Expected = it.TaxpayerId,
+                        U8Current = null,
+                        ReasonText = "U8 中未找到该客户"
+                    });
+                    continue;
+                }
+
+                var repaired = await conn.ExecuteAsync(
+                    @"UPDATE Customer SET
+                        cCusRegCode = @TaxpayerId,
+                        cCusAddress = @Address,
+                        cCusBP = @Phone,
+                        cCusBank = @BankName,
+                        cCusAccount = @BankAccountNumber,
+                        cCusEmail = @Email
+                      WHERE cCusName = @CustomerName",
+                    new { it.CustomerName, it.TaxpayerId, it.Address, it.Phone, it.BankName, it.BankAccountNumber, it.Email });
+                if (repaired > 0)
+                    result.Repaired += repaired;
+                else
+                {
+                    result.Mismatch++;
+                    result.Unrepaired.Add(new TaxU8RepairItem
+                    {
+                        Key = it.CustomerName,
+                        Expected = it.TaxpayerId,
+                        U8Current = null,
+                        ReasonText = "U8 客户更新影响 0 行"
+                    });
+                }
+            }
+            return result;
+        }, "RepairCustomerInfo");
+
+        return result;
+    }
+
+    public async Task UpsertCustomerInfoBaselinesAsync(IReadOnlyCollection<TaxCustomerInfoDto> items)
+    {
+        // 空客户名称跳过：基准表主键 customerName，空名无法同步
+        var valid = items
+            .Where(i => !string.IsNullOrWhiteSpace(i.CustomerName))
+            .ToList();
+        if (valid.Count == 0) return;
+
+        await SafeErpWriteAsync(async conn =>
+        {
+            foreach (var it in valid)
+            {
+                // 与保存/导入回写 U8 同批同步：基准表按 customerName upsert（UPDATE 未命中才 INSERT），
+                // SQL Server 2005 无 MERGE，用 UPDATE + INSERT 两步实现
+                var updated = await conn.ExecuteAsync(
+                    $@"UPDATE {_customerBaselineTable}
+                       SET customerCategoryName = @CustomerCategoryName,
+                           taxpayerID = @TaxpayerId,
+                           shortCode = @ShortCode,
+                           address = @Address,
+                           phone = @Phone,
+                           bankName = @BankName,
+                           bankAccountNumber = @BankAccountNumber,
+                           email = @Email,
+                           isDefaultAddress = @IsDefaultAddress
+                       WHERE customerName = @CustomerName",
+                    new
+                    {
+                        it.CustomerName,
+                        it.CustomerCategoryName,
+                        it.TaxpayerId,
+                        it.ShortCode,
+                        it.Address,
+                        it.Phone,
+                        it.BankName,
+                        it.BankAccountNumber,
+                        it.Email,
+                        it.IsDefaultAddress
+                    });
+                if (updated == 0)
+                    await conn.ExecuteAsync(
+                        $@"INSERT INTO {_customerBaselineTable} (
+                              customerName, customerCategoryName, taxpayerID, shortCode,
+                              address, phone, bankName, bankAccountNumber, email, isDefaultAddress)
+                        VALUES (
+                              @CustomerName, @CustomerCategoryName, @TaxpayerId, @ShortCode,
+                              @Address, @Phone, @BankName, @BankAccountNumber, @Email, @IsDefaultAddress)",
+                        new
+                        {
+                            it.CustomerName,
+                            it.CustomerCategoryName,
+                            it.TaxpayerId,
+                            it.ShortCode,
+                            it.Address,
+                            it.Phone,
+                            it.BankName,
+                            it.BankAccountNumber,
+                            it.Email,
+                            it.IsDefaultAddress
+                        });
+            }
+            return true;
+        }, "UpsertCustomerInfoBaseline");
+    }
+
+    public async Task UpsertGoodsTaxCodeBaselinesAsync(IReadOnlyCollection<(string Cinvccode, string Cinvcname, string GoodsTaxCode)> items)
+    {
+        // 空分类编码跳过：基准表主键 cInvCCode，空编码无法同步
+        var valid = items
+            .Where(i => !string.IsNullOrWhiteSpace(i.Cinvccode))
+            .ToList();
+        if (valid.Count == 0) return;
+
+        await SafeErpWriteAsync(async conn =>
+        {
+            foreach (var it in valid)
+            {
+                var updated = await conn.ExecuteAsync(
+                    $@"UPDATE {_goodsBaselineTable}
+                       SET cInvCName = @Cinvcname, goodsTaxCode = @GoodsTaxCode
+                       WHERE cInvCCode = @Cinvccode",
+                    new { it.Cinvccode, it.Cinvcname, it.GoodsTaxCode });
+                if (updated == 0)
+                    await conn.ExecuteAsync(
+                        $@"INSERT INTO {_goodsBaselineTable} (cInvCCode, cInvCName, goodsTaxCode)
+                        VALUES (@Cinvccode, @Cinvcname, @GoodsTaxCode)",
+                        new { it.Cinvccode, it.Cinvcname, it.GoodsTaxCode });
+            }
+            return true;
+        }, "UpsertGoodsTaxCodeBaseline");
+    }
+
+    public Task ClearGoodsTaxCodeBaselinesAsync()
+    {
+        // 与 ClearBaseData(goods) 联动：先清基准再清本地 PG，
+        // 防止定时修复（dflproc_taxRepairGoodsU8）在本地已清空后用旧基准回写 U8
+        return SafeErpWriteAsync(async conn =>
+        {
+            await conn.ExecuteAsync($@"DELETE FROM {_goodsBaselineTable}");
+            return true;
+        }, "ClearGoodsTaxCodeBaseline");
+    }
+
+    public Task ClearCustomerInfoBaselinesAsync()
+    {
+        // 与 ClearBaseData(customer) 联动：同商品税收编码原则
+        return SafeErpWriteAsync(async conn =>
+        {
+            await conn.ExecuteAsync($@"DELETE FROM {_customerBaselineTable}");
+            return true;
+        }, "ClearCustomerInfoBaseline");
     }
 }

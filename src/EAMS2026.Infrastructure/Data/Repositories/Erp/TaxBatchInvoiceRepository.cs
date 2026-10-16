@@ -396,6 +396,14 @@ public class TaxBatchInvoiceRepository : ITaxBatchInvoiceRepository
         return rows.ToDictionary(r => r.Cinvccode);
     }
 
+    public async Task<List<TaxGoodsTaxCodeDto>> GetAllGoodsTaxCodesAsync()
+    {
+        using var conn = _db.CreateConnection();
+        return (await conn.QueryAsync<TaxGoodsTaxCodeDto>(
+            @"SELECT cinvccode AS Cinvccode, cinvcname AS Cinvcname, goods_tax_code AS GoodsTaxCode
+              FROM tax_goods_tax_code")).ToList();
+    }
+
     public async Task<Dictionary<string, TaxCustomerInfoDto>> GetCustomerInfosByNamesAsync(IEnumerable<string> customerNames)
     {
         var names = customerNames?.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList() ?? new List<string>();
@@ -509,6 +517,16 @@ public class TaxBatchInvoiceRepository : ITaxBatchInvoiceRepository
                ORDER BY autoid LIMIT @PageSize OFFSET @Offset",
             new { Keyword = keyword, Like = $"%{keyword}%", PageSize = pageSize, Offset = (page - 1) * pageSize });
         return new PagedResult<TaxCustomerInfoDto>(rows, total, page, pageSize);
+    }
+
+    public async Task<List<TaxCustomerInfoDto>> GetAllCustomerInfosAsync()
+    {
+        using var conn = _db.CreateConnection();
+        return (await conn.QueryAsync<TaxCustomerInfoDto>(
+            @"SELECT autoid, customer_name AS CustomerName, taxpayer_id AS TaxpayerId, short_code AS ShortCode,
+                    address, phone, bank_name AS BankName, bank_account_number AS BankAccountNumber,
+                    email, is_default_address AS IsDefaultAddress, customer_category_name AS CustomerCategoryName
+              FROM tax_customer_info")).ToList();
     }
 
     public async Task<(int Inserted, int Updated)> UpsertCustomerInfosAsync(List<TaxCustomerInfoDto> items)

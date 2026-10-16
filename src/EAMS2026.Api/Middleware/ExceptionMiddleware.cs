@@ -85,6 +85,11 @@ public class ExceptionMiddleware
                 return (HttpStatusCode.Unauthorized, "无权限访问");
             case ArgumentException argEx:
                 return (HttpStatusCode.BadRequest, argEx.Message);
+            case InvalidOperationException ioEx:
+                // 业务可恢复错误（如"写入 U8 勾选中间表失败""调用 U8 生成存储过程失败"）→
+                // 400 + 具体中文原因，前端据此显示真实错误（不再笼统显示"服务器内部错误"）。
+                // 消息均为服务层书写的中文业务文案，不含敏感信息。
+                return (HttpStatusCode.BadRequest, ioEx.Message);
             case PostgresException pgEx:
                 // 数据库约束违反 → 400 + 中文原因（勿改回笼统 500，否则前端只显示"服务器内部错误"）
                 return pgEx.SqlState switch

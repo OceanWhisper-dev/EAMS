@@ -1,6 +1,6 @@
 # 版本升级步骤
 
-> 属于：02-deployer | 类型：version-locked | 文档版本：v0.6.2026.0820
+> 属于：02-deployer | 类型：version-locked | 文档版本：v0.6.2026.1016
 
 ---
 
@@ -142,3 +142,68 @@ psql -h <host> -U postgres -d eams2026 -f scripts/security-harden-20260813.sql
 
 1. 恢复旧版 API/前端文件，重启服务（代码回滚）
 2. 迁移 022~026 均为幂等清理（清冗余索引/无效权限），无需反向迁移；如需还原被清权限，从 `backups/sql-archive-20260813/` 恢复对应数据
+
+---
+
+## v0.6.2026.0820 → v0.6.2026.1016
+
+### 变更概要
+
+- 税票批量开票完善：未开票发货单不自动查询、基础数据列名映射配置化与清空功能、「检查修复 U8」链路注释/文案与实际行为（以本地为准覆盖写）对齐
+- ODBC/FreeTDS 兼容修复、自动核销多条候选组合核销
+- 发货签回 Web 化迁移（`erp_dispatch_operator` 字典表 + erp_dispatch 菜单/5 个 Tab 权限码 + 送货人字典菜单）、当日送货汇总/明细报表种子（id=50001/50002）——4 个新增独立 SQL
+- 考勤 M12 打卡唯一约束、税票 M13 客户开票信息唯一约束与部分索引、数据权限 ④b 三键唯一索引——均并入模块 schema/basedata 整合脚本（幂等，重跑生效）
+- 全项目审查修复（打印样式、路由守卫）、publish.ps1 构建日志与 UTF-8 输出改进
+- U8 侧新增 `scripts/tax-repair-u8-sqlserver2005.sql`（SQL Server 2005 兼容，对象全部放辅助库 `ufdata_008`；Agent 计划任务段默认注释备用，当前用 EAMS 页面按钮执行）
+
+### 升级步骤（小白可逐步照做）
+
+1. **更新代码**
+   ```bash
+   git pull origin main
+   git checkout v0.6.2026.1016
+   ```
+
+2. **执行数据库迁移**（PG，全部幂等可重复执行；执行顺序：schema 先于其 basedata）
+   ```bash
+   # 2a. 重跑 0820 以来有变更的整合脚本（M12/M13/④b 修复与权限点，均已并入）
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/schema/attendance_schema.sql
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/schema/system_schema.sql
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/schema/tax_schema.sql
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/basedata/attendance_data.sql
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/basedata/oa_data.sql
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/basedata/tax_data.sql
+
+   # 2b. 执行 0820 以来新增的独立脚本（发货签回 + 船运报表；schema 先于 data）
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/schema/dispatch_signback_schema.sql
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/basedata/dispatch_signback_data.sql
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/basedata/ship_summary_report_data.sql
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/basedata/ship_detail_report_data.sql
+   ```
+   - 一次性条件项：`041_AdvanceDataPermissionSeq.sql`（推进数据权限 id 序列）——若 0820 升级时未执行过，此时补执行（setval 幂等）；已执行过则跳过
+   - 2a 中三个 schema 脚本含数据去重兜底（打卡记录、tax_customer_info），已部署库直接重跑安全
+
+3. **重新构建并部署**
+   ```bash
+   # 前端（publish.ps1 已内置 NODE_OPTIONS 大堆内存与构建日志）
+   cd src/EAMS2026.Web
+   npm run build
+
+   # 后端
+   cd ../..
+   dotnet publish src/EAMS2026.Api -c Release -o publish/api
+   ```
+   - 停止旧服务 → 覆盖 API 与前端静态文件 → 启动新服务
+
+4. **验证**（预期结果）
+   - 登录成功、侧边栏版本号显示 `v0.6.2026.1016`
+   - 税票 → 基础数据：列名映射可配置、「检查修复 U8」按钮执行后返回「回填 N 条；未修复 M 条」
+   - 侧边栏出现「发货签回」「送货人字典」菜单（按权限），页面 5 个 Tab 正常切换
+   - 报表管理出现「当日送货汇总表」「当日送货明细」（默认过滤当日）
+   - 未开票发货单页不再自动查询（需手动触发）
+   - 报表打印样式正常、路由守卫按权限跳转
+
+### 回滚步骤
+
+1. 恢复旧版 API/前端文件，重启服务（代码回滚）
+2. 数据库无需反向迁移：全部脚本幂等（重跑即收敛），新增菜单/权限/报表种子对旧版无害（旧前端无对应路由，不点击即无影响）；如需彻底清理，按 `sys_permissions.code LIKE 'erp_dispatch%'` 与报表 id 50001/50002 删除

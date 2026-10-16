@@ -20,7 +20,7 @@
         <!-- 动态菜单：由 /api/permission/my-menu 返回，super_admin 显示全部，其他用户按权限过滤 -->
         <SidebarMenu :items="authStore.menus" />
       </el-menu>
-      <div class="sidebar-version">v0.6.2026.0820</div>
+      <div class="sidebar-version">v0.6.2026.1016</div>
     </el-aside>
     <el-container>
       <el-header class="header">

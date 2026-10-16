@@ -69,6 +69,9 @@
             </span>
           </div>
 
+          <!-- 分组小计提示（字段勾选"分组"后显示） -->
+          <div v-if="hasGrouping && groupHint" class="group-hint">{{ groupHint }}</div>
+
           <ListTable
             :options="vTableOptions"
             :records="vTableRecords"
@@ -241,7 +244,7 @@ const {
   tableViewSaveLoading, editingView, selectedViewId, currentShares,
   shareTargetType, shareTargetId, shareLoading,
   // computed
-  filteredRows, visibleColumns, isStoredProcedure,
+  filteredRows, visibleColumns, isStoredProcedure, hasGrouping, groupHint,
   vTableColumns, vTableSortState, vTableHeight, vTableRecords, vTableOptions,
   activeViewName,
   // 函数
@@ -282,6 +285,15 @@ const summaryKeys = computed(() => {
   background: #f5f7fa;
   border-top: 1px solid #ebeef5;
   font-size: 13px;
+}
+.group-hint {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #e6a23c;
+  background: #fdf6ec;
+  border: 1px solid #faecd8;
+  border-radius: 4px;
+  margin-bottom: 8px;
 }
 .summary-item {
   margin-right: 16px;

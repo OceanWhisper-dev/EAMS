@@ -162,6 +162,20 @@ public class TaxBatchInvoiceController : BaseController
         return ok ? Success("商品税收编码已保存") : Fail("保存失败");
     }
 
+    /// <summary>
+    /// 检查并修复 U8 存货档案 cinvdefine5（商品税收编码页"检查修复 U8"按钮）——
+    /// 以本地商品税收编码为准覆盖写（有值也覆盖，与保存/导入回写原则一致）；
+    /// U8 中不存在该存货分类仅统计不修改（未修复明细返回前端展示/导出）。
+    /// </summary>
+    [Authorize(Policy = "erp_tax:batch-invoice:base-data")]
+    [HttpPost("base-data/goods/repair-u8")]
+    public async Task<IActionResult> RepairGoodsU8()
+    {
+        var result = await _service.RepairGoodsU8Async();
+        var msg = $"U8 检查修复完成：回填 {result.Repaired} 条；未修复 {result.Mismatch} 条";
+        return Success(result, msg);
+    }
+
     /// <summary>删除商品税收编码 —— 按钮级权限：基础数据</summary>
     [Authorize(Policy = "erp_tax:batch-invoice:base-data")]
     [HttpDelete("base-data/goods/{cinvccode}")]
@@ -194,6 +208,20 @@ public class TaxBatchInvoiceController : BaseController
     {
         var ok = await _service.DeleteCustomerInfoAsync(autoid);
         return ok ? Success("已删除") : Fail("删除失败，记录不存在");
+    }
+
+    /// <summary>
+    /// 检查并修复 U8 客户档案 Customer（客户开票信息页"检查修复 U8"按钮）——
+    /// 以本地 tax_customer_info 为准覆盖写（语义与保存一致）；同名多行全部覆盖更新；
+    /// 匹配 0 行（U8 中未找到）仅统计不修改（未修复明细返回前端展示/导出）。
+    /// </summary>
+    [Authorize(Policy = "erp_tax:batch-invoice:base-data")]
+    [HttpPost("base-data/customer/repair-u8")]
+    public async Task<IActionResult> RepairCustomerU8()
+    {
+        var result = await _service.RepairCustomerU8Async();
+        var msg = $"U8 检查修复完成：回填 {result.Repaired} 条；未修复 {result.Mismatch} 条";
+        return Success(result, msg);
     }
 
     /// <summary>Excel 批量导入基础数据（type=goods|customer）—— 按钮级权限：基础数据</summary>

@@ -165,6 +165,25 @@ export interface TaxBaseDataImportResult {
   errors: string[]
 }
 
+/** 检查修复 U8 未修复项明细 */
+export interface TaxU8RepairItem {
+  /** 主键标识：商品=存货分类编码 cinvccode；客户=客户名称 */
+  key: string
+  /** 本地期望值（商品=税收分类编码；客户=本地开票信息摘要） */
+  expected: string
+  /** U8 当前值（预留：当前实现未回读 U8 原值，恒为空） */
+  u8Current?: string | null
+  /** 未修复原因：U8 中未找到 / 更新影响 0 行 */
+  reasonText: string
+}
+
+/** 检查修复 U8 结果（回填数 + 未修复数 + 未修复明细列表） */
+export interface TaxU8RepairResult {
+  repaired: number
+  mismatch: number
+  unrepaired: TaxU8RepairItem[]
+}
+
 // ==================== API 方法 ====================
 
 export const taxBatchInvoiceApi = {
@@ -255,6 +274,11 @@ export const taxBatchInvoiceApi = {
     return api.delete(`/erp/tax-invoice/batch/base-data/goods/${encodeURIComponent(cinvccode)}`)
   },
 
+  /** 检查修复 U8 存货档案 cinvdefine5（以本地为准覆盖写；U8 中未找到的仅统计） */
+  repairGoodsU8(): Promise<ApiResult<TaxU8RepairResult>> {
+    return api.post('/erp/tax-invoice/batch/base-data/goods/repair-u8')
+  },
+
   /** 客户开票信息列表 */
   listCustomers(keyword?: string, page = 1, pageSize = 20): Promise<ApiResult<PagedData<TaxCustomerInfo>>> {
     return api.get('/erp/tax-invoice/batch/base-data/customer', { params: { keyword, page, pageSize } })
@@ -268,6 +292,11 @@ export const taxBatchInvoiceApi = {
   /** 删除客户开票信息 */
   deleteCustomer(autoid: number): Promise<ApiResult<string>> {
     return api.delete(`/erp/tax-invoice/batch/base-data/customer/${autoid}`)
+  },
+
+  /** 检查修复 U8 客户档案 Customer（以本地为准覆盖写，同名多行全部更新；匹配 0 行仅统计） */
+  repairCustomerU8(): Promise<ApiResult<TaxU8RepairResult>> {
+    return api.post('/erp/tax-invoice/batch/base-data/customer/repair-u8')
   },
 
   /** Excel 批量导入基础数据（type=goods|customer） */

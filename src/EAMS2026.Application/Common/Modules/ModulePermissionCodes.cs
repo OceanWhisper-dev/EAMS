@@ -36,7 +36,11 @@ public static class ModulePermissionCodes
         "erp_tax:batch-invoice", "erp_tax:batch-invoice:generate",
         "erp_tax:batch-invoice:export", "erp_tax:batch-invoice:template",
         "erp_tax:batch-invoice:base-data",
-        "erp_tax:batch-invoice:base-data:clear"
+        "erp_tax:batch-invoice:base-data:clear",
+        // 发货签回（Web 化迁移自 WinFormsErpDispatchSignback）：容器级 + 子菜单/按钮级
+        "erp_dispatch", "erp_dispatch:assign", "erp_dispatch:signback",
+        "erp_dispatch:query", "erp_dispatch:over", "erp_dispatch:report",
+        "erp_dispatch:operator"
     };
 
     /// <summary>OA 模块（签呈：菜单级 + 写操作按钮级码；DB 权限点见 basedata/oa_data.sql）</summary>

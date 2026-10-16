@@ -67,6 +67,9 @@ public interface ITaxBatchInvoiceRepository
     /// <summary>按存货分类编码批量查商品税收编码（勾选表补全用）</summary>
     Task<Dictionary<string, TaxGoodsTaxCodeDto>> GetGoodsTaxCodesByCinvccodesAsync(IEnumerable<string> cinvccodes);
 
+    /// <summary>取全部商品税收编码（含空 goods_tax_code，检查修复 U8 cinvdefine5 用）</summary>
+    Task<List<TaxGoodsTaxCodeDto>> GetAllGoodsTaxCodesAsync();
+
     /// <summary>按客户名称批量查客户开票信息（勾选表补全用，默认取 is_default_address）</summary>
     Task<Dictionary<string, TaxCustomerInfoDto>> GetCustomerInfosByNamesAsync(IEnumerable<string> customerNames);
 
@@ -94,6 +97,9 @@ public interface ITaxBatchInvoiceRepository
 
     /// <summary>客户开票信息列表（分页+关键字）</summary>
     Task<PagedResult<TaxCustomerInfoDto>> ListCustomerInfosAsync(string? keyword, int page, int pageSize);
+
+    /// <summary>全量客户开票信息（U8 检查修复回写遍历用，无分页）</summary>
+    Task<List<TaxCustomerInfoDto>> GetAllCustomerInfosAsync();
 
     /// <summary>单个保存客户开票信息（新增或按 autoid 更新）</summary>
     Task<bool> SaveCustomerInfoAsync(TaxCustomerInfoDto item);

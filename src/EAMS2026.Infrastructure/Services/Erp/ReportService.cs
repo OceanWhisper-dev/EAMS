@@ -784,18 +784,28 @@ public class ReportService : IReportService
             string pagedSql;
             if (isSqlServer)
             {
-                // 兼容 SQL Server 2005+ 的 ROW_NUMBER 分页方式
+                // 兼容 SQL Server 2005+ 的 ROW_NUMBER 分页方式。
+                // 修复（2026-08-28，分页丢失排序）：此前用 ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) —— 不排序窗口，
+                // 而 sqlForPagination 的 ORDER BY（报表默认排序/前端请求排序，见 BuildOrderByClause）随子查询被剥掉，
+                // 页内行序完全交给引擎决定，导致：
+                //   1) 所有 SQL Server 数据源报表（全部 U8 报表）配置的"默认排序"实际从未生效，一直显示视图自然序；
+                //   2) 「当日送货汇总表」分组小计中同一组被拆碎、小计行反复出现。
+                // 修复：取 sqlForPagination 末尾 ORDER BY（最末一个，与上方剥离逻辑一致）作为 ROW_NUMBER 排序列，
+                // 使分页行序与全量查询行序一致；SQL 无 ORDER BY 时保持 (SELECT NULL) 原行为。
+                // 后续排查排序问题的快速入口：查下方"分页SQL"日志，确认 ROW_NUMBER() OVER (...) 内是否带排序列。
+                var orderMatch = Regex.Match(sqlForPagination, @"\bORDER\s+BY\b[\s\S]*$", RegexOptions.IgnoreCase | RegexOptions.RightToLeft);
+                var windowOrderBy = orderMatch.Success ? orderMatch.Value.Trim() : "ORDER BY (SELECT NULL)";
                 // 移除原始 SQL 末尾的 ORDER BY (子查询中不允许 ORDER BY)
                 var cleanSql = Regex.Replace(sqlForPagination, @"\bORDER\s+BY\s+[\s\S]*$", "", RegexOptions.IgnoreCase | RegexOptions.Singleline);
                 var start = offset + 1;
                 var end = offset + pageSize;
                 if (conn is OdbcCompatibleConnection)
                 {
-                    pagedSql = $"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS _rn FROM ({cleanSql}) AS _inner) AS _outer WHERE _rn BETWEEN {start} AND {end}";
+                    pagedSql = $"SELECT * FROM (SELECT *, ROW_NUMBER() OVER ({windowOrderBy}) AS _rn FROM ({cleanSql}) AS _inner) AS _outer WHERE _rn BETWEEN {start} AND {end}";
                 }
                 else
                 {
-                    pagedSql = $"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS _rn FROM ({cleanSql}) AS _inner) AS _outer WHERE _rn BETWEEN @Start AND @End";
+                    pagedSql = $"SELECT * FROM (SELECT *, ROW_NUMBER() OVER ({windowOrderBy}) AS _rn FROM ({cleanSql}) AS _inner) AS _outer WHERE _rn BETWEEN @Start AND @End";
                     parameters.Add("Start", start);
                     parameters.Add("End", end);
                 }

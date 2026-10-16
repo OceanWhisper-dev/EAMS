@@ -94,6 +94,20 @@ export const erpRoutes: RouteRecordRaw[] = [
     component: () => import('@/views/erp/taxInvoice/TaxBaseData.vue'),
     meta: { title: '开票基础数据', icon: 'Document', permission: PERM['erp_tax:batch-invoice:base-data'] }
   },
+  // ===== ERP辅助 - 发货签回（Web 化迁移自 WinFormsErpDispatchSignback） =====
+  // 设计：侧边栏仅 2 个入口，避免与页面内 Tab 重复——发货签回为叶子菜单进入页面（内部 5 Tab 切换）
+  {
+    path: 'erp/dispatch-signback',
+    name: 'ErpDispatchSignback',
+    component: () => import('@/views/erp/dispatchSignback/DispatchSignback.vue'),
+    meta: { title: '发货签回', icon: 'Van', permission: PERM['erp_dispatch'] }
+  },
+  {
+    path: 'erp/dispatch-operator',
+    name: 'ErpDispatchOperator',
+    component: () => import('@/views/erp/dispatchSignback/DispatchOperator.vue'),
+    meta: { title: '送货人字典', icon: 'Avatar', permission: PERM['erp_dispatch:operator'] }
+  },
   // ===== ERP辅助 - 设置 =====
   {
     path: 'erp/settings/datasources',

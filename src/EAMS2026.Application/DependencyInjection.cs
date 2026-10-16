@@ -56,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<IDelDispatchGuardService, DelDispatchGuardService>();
         services.AddScoped<ITaxInvoiceService, TaxInvoiceService>();
         services.AddScoped<ITaxBatchInvoiceService, TaxBatchInvoiceService>();
+        services.AddScoped<IDispatchSignbackService, DispatchSignbackService>();
         return services;
     }
 

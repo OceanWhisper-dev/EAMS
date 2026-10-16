@@ -247,8 +247,14 @@ public class TaxBatchInvoiceService : ITaxBatchInvoiceService
     public Task<PagedResult<TaxGoodsTaxCodeDto>> ListGoodsTaxCodesAsync(string? keyword, int page, int pageSize)
         => _repo.ListGoodsTaxCodesAsync(keyword, page, pageSize);
 
-    public Task<bool> SaveGoodsTaxCodeAsync(TaxGoodsTaxCodeDto item)
-        => _repo.SaveGoodsTaxCodeAsync(item);
+    public async Task<bool> SaveGoodsTaxCodeAsync(TaxGoodsTaxCodeDto item)
+    {
+        // 增加/编辑：先回填 U8 inventory.cinvdefine5（空值跳过；写失败/分类不存在抛异常中止），
+        // 并同步 U8 基准表（定时修复取数源），成功后再写本地，避免"本地已保存而 U8 未回填"的静默不一致。
+        await _erpRepo.BackfillInventoryTaxCodeAsync(new[] { (item.Cinvccode, item.GoodsTaxCode) });
+        await _erpRepo.UpsertGoodsTaxCodeBaselinesAsync(new[] { (item.Cinvccode, item.Cinvcname, item.GoodsTaxCode) });
+        return await _repo.SaveGoodsTaxCodeAsync(item);
+    }
 
     public Task<bool> DeleteGoodsTaxCodeAsync(string cinvccode)
         => _repo.DeleteGoodsTaxCodeAsync(cinvccode);
@@ -256,8 +262,18 @@ public class TaxBatchInvoiceService : ITaxBatchInvoiceService
     public Task<PagedResult<TaxCustomerInfoDto>> ListCustomerInfosAsync(string? keyword, int page, int pageSize)
         => _repo.ListCustomerInfosAsync(keyword, page, pageSize);
 
-    public Task<bool> SaveCustomerInfoAsync(TaxCustomerInfoDto item)
-        => _repo.SaveCustomerInfoAsync(item);
+    public async Task<bool> SaveCustomerInfoAsync(TaxCustomerInfoDto item)
+    {
+        // 客户开票信息回写 U8 Customer（参照商品税收编码逻辑）：
+        // 先回填 U8 成功后再写本地，避免"本地已保存而 U8 未回写"的静默不一致。
+        // 单条保存：U8 未找到该客户仍抛异常中止（单条操作可立即修正）；同名多行全部更新（与"检查修复 U8"原则一致）。
+        var notFound = await _erpRepo.BackfillCustomerInfoAsync(new[] { item });
+        if (notFound.Count > 0)
+            throw new InvalidOperationException($"U8 中未找到客户 {notFound[0]}，未回写客户开票信息");
+        // 同步 U8 基准表（定时修复 dflproc_taxRepairCustomerU8 的取数源），与客户档案回写同批完成
+        await _erpRepo.UpsertCustomerInfoBaselinesAsync(new[] { item });
+        return await _repo.SaveCustomerInfoAsync(item);
+    }
 
     public Task<bool> DeleteCustomerInfoAsync(int autoid)
         => _repo.DeleteCustomerInfoAsync(autoid);
@@ -275,6 +291,12 @@ public class TaxBatchInvoiceService : ITaxBatchInvoiceService
             result.Total = goods.Count;
             if (goods.Count > 0)
             {
+                // 导入：先批量回填 U8 inventory.cinvdefine5（空值跳过；任一条写失败/分类不存在抛异常中止，
+                // 本地不落库，前端可据错误修正后重导），再同步 U8 基准表（定时修复取数源），最后 upsert 本地。
+                await _erpRepo.BackfillInventoryTaxCodeAsync(
+                    goods.Select(g => (g.Cinvccode, g.GoodsTaxCode)).ToList());
+                await _erpRepo.UpsertGoodsTaxCodeBaselinesAsync(
+                    goods.Select(g => (g.Cinvccode, g.Cinvcname, g.GoodsTaxCode)).ToList());
                 (result.Inserted, result.Updated) = await _repo.UpsertGoodsTaxCodesAsync(goods);
                 result.Success = result.Inserted + result.Updated;
             }
@@ -284,6 +306,15 @@ public class TaxBatchInvoiceService : ITaxBatchInvoiceService
             result.Total = customers.Count;
             if (customers.Count > 0)
             {
+                // 导入：先批量回填 U8 Customer（客户名称空跳过；同名多行全部更新）。
+                // U8 中未找到的客户跳过回写并计入失败明细（不中止导入），本地照常 upsert，
+                // 待 U8 建客户后再用"检查修复 U8"补齐。
+                var notFound = await _erpRepo.BackfillCustomerInfoAsync(customers);
+                foreach (var name in notFound)
+                    result.Errors.Add($"U8 中未找到客户 {name}，已跳过 U8 回写（本地已保存）");
+                // 同步 U8 基准表（定时修复取数源）：与本地 upsert 同批，U8 中未找到的客户也同步基准，
+                // 待 U8 建客户后由计划任务 dflproc_taxRepairCustomerU8 自动补齐
+                await _erpRepo.UpsertCustomerInfoBaselinesAsync(customers);
                 (result.Inserted, result.Updated) = await _repo.UpsertCustomerInfosAsync(customers);
                 result.Success = result.Inserted + result.Updated;
             }
@@ -305,11 +336,51 @@ public class TaxBatchInvoiceService : ITaxBatchInvoiceService
         if (confirmToken != "CLEAR")
             throw new InvalidOperationException("清空确认标记不正确，请输入 CLEAR 后重试");
         _logger.LogWarning("[ClearBaseData] 用户 {UserId} 清空基础数据 type={Type}", userId, type);
-        return type switch
+        // 先清空 U8 基准表（定时修复取数源）再清本地 PG：若本地已清空而基准残留，
+        // 计划任务 dflproc_taxRepairBaseData 会用旧基准把已清空的数据回写 U8
+        switch (type)
         {
-            "goods" => await _repo.ClearGoodsTaxCodesAsync(),
-            "customer" => await _repo.ClearCustomerInfosAsync(),
-            _ => throw new ArgumentException($"不支持的基础数据类型: {type}")
-        };
+            case "goods":
+                await _erpRepo.ClearGoodsTaxCodeBaselinesAsync();
+                return await _repo.ClearGoodsTaxCodesAsync();
+            case "customer":
+                await _erpRepo.ClearCustomerInfoBaselinesAsync();
+                return await _repo.ClearCustomerInfosAsync();
+            default:
+                throw new ArgumentException($"不支持的基础数据类型: {type}");
+        }
+    }
+
+    public async Task<TaxU8RepairResult> RepairGoodsU8Async()
+    {
+        // 以本地商品税收编码为准（空值分类不参与修复，避免把 U8 值写空）
+        var all = await _repo.GetAllGoodsTaxCodesAsync();
+        var map = all
+            .Where(g => !string.IsNullOrWhiteSpace(g.Cinvccode) && !string.IsNullOrWhiteSpace(g.GoodsTaxCode))
+            .GroupBy(g => g.Cinvccode)
+            .ToDictionary(g => g.Key, g => g.First().GoodsTaxCode);
+        if (map.Count == 0)
+            return new TaxU8RepairResult { Repaired = 0, Mismatch = 0 };
+
+        var result = await _erpRepo.RepairInventoryTaxCodesAsync(map);
+        _logger.LogInformation("[RepairGoodsU8] 完成：回填 {Repaired} 条，未修复 {Mismatch} 条",
+            result.Repaired, result.Mismatch);
+        return result;
+    }
+
+    public async Task<TaxU8RepairResult> RepairCustomerU8Async()
+    {
+        // 以本地客户开票信息为准（客户名称空不参与修复，避免无法定位 U8 客户行）
+        var all = await _repo.GetAllCustomerInfosAsync();
+        var valid = all
+            .Where(c => !string.IsNullOrWhiteSpace(c.CustomerName))
+            .ToList();
+        if (valid.Count == 0)
+            return new TaxU8RepairResult { Repaired = 0, Mismatch = 0 };
+
+        var result = await _erpRepo.RepairCustomerInfosAsync(valid);
+        _logger.LogInformation("[RepairCustomerU8] 完成：回填 {Repaired} 条，未修复 {Mismatch} 条",
+            result.Repaired, result.Mismatch);
+        return result;
     }
 }

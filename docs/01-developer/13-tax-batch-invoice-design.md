@@ -170,6 +170,9 @@ CREATE INDEX IF NOT EXISTS idx_tax_batch_result_batch  ON erp_tax_batch_result(b
 
 **③ 存储过程改造（Q11 最终确认）**：`dflproc_taxGenerateTaxInvoiceData` **仅新增 `@checkTime DATETIME = NULL` 参数**：NULL 时回退取 `tax_CheckingLog` 最大 checkTime（现状行为），非 NULL 时使用传入的本批批次时间；金额汇总/折扣分摊/折扣>25% 标记/普票专票判断/`memo_fhd` 逻辑零改动。表引用按阶段（见①）：开发=`ufdata_008.dbo.tax_CheckingLog`，生产=本库 `dbo.tax_CheckingLog`。
 
+> **生产库 dfl* 对象年结约定**：`dflview_taxBeforeCheck_Dispatch` / `dflfn_taxBeforeCheck_Dispatch` / `dflproc_taxGenerateTaxInvoiceData` / `tax_CheckingLog` 均为**自研对象（非 U8 原版）**，每年 U8 年结转后须在新年度库手动重建（阶段 1 脚本）。
+> 基础数据定时修复 SP（`dflproc_taxRepairBaseData` 等，见 `scripts/tax-repair-u8-sqlserver2005.sql`）**不建在生产库**，全部放在**辅助库 `ufdata_008`**（跨年度存活）：生产库名经辅助库 `tax_RepairConfig` 配置，年结只需 `UPDATE tax_RepairConfig` 指向新年度库 + 新库授权，计划任务与 SP 本身不动——生产库由此保持零自研修复对象。
+
 ---
 
 ## 3. 后端 API 设计（新增 TaxBatchInvoiceController）

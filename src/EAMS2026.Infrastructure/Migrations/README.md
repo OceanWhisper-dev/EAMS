@@ -1,13 +1,13 @@
 # EAMS2026 数据库脚本说明
 
-## 目录结构（2026-08-23 更新：m12/m13 已并入模块 schema）
+## 目录结构（2026-10-16 更新：m12/m13 已并入模块 schema；新增发货签回/船运报表脚本）
 
 脚本按三类组织，与项目 SQL 分类规则一致（见 `docs/02-deployer/05-database-init.md`）：
 
 | 目录 | 内容 | 部署时机 |
 |---|---|---|
 | `schema/` | 各模块 DDL（建表/索引/视图/函数，system/attendance/erp/oa/tax 5 文件） | **初始部署必执行** |
-| `basedata/` | 各模块基础数据（权限/角色/菜单/字典/配置种子，system/attendance/erp/oa/tax 5 文件 + tax_clear 一次性脚本） | **初始部署必执行**（tax_clear 仅生产库执行一次） |
+| `basedata/` | 各模块基础数据（权限/角色/菜单/字典/配置种子，system/attendance/erp/oa/tax 5 文件 + tax_clear 一次性脚本 + dispatch_signback/ship 报表种子） | **初始部署必执行**（tax_clear 仅生产库执行一次） |
 | `currentdata/` | 当前数据库业务数据（`pg_dump --data-only` 导出，排除 basedata 基础表与运行日志） | 部署后按需导入 |
 
 ### 增量迁移说明（已并入 schema，不再独立成文件）
@@ -34,6 +34,10 @@
 | basedata/ | `oa_data.sql` | 签呈权限/模板种子 |
 | basedata/ | `tax_data.sql` | 税票权限/字段字典/菜单修正 |
 | basedata/ | `tax_clear_base_data_permission.sql` | 一次性：清空基础数据权限点注册 + 授权（生产库执行一次） |
+| schema/ | `dispatch_signback_schema.sql` | 发货签回：送货人字典表 `erp_dispatch_operator`（WinForms appdata 迁移） |
+| basedata/ | `dispatch_signback_data.sql` | 发货签回菜单/权限（erp_dispatch 叶子菜单 + 5 个 Tab 权限码 + 送货人字典并列菜单，含旧数据兼容修复） |
+| basedata/ | `ship_summary_report_data.sql` | 报表种子：当日送货汇总表（id=50001，U8 视图 dflview_customReport_baseShipReport） |
+| basedata/ | `ship_detail_report_data.sql` | 报表种子：当日送货明细（id=50002，U8 视图 dflview_customReport_sendDetails，事务包裹） |
 | currentdata/ | `currentdata.sql` | 当前库业务数据（pg_dump data-only，按需导入） |
 | （根目录） | `041_AdvanceDataPermissionSeq.sql` | 一次性：推进 `sys_data_permission_rules` id 序列（P2-DP 修复配套，已部署库执行） |
 
@@ -62,6 +66,10 @@ psql -h localhost -U postgres -d eams2026 -f basedata/attendance_data.sql
 psql -h localhost -U postgres -d eams2026 -f basedata/erp_data.sql
 psql -h localhost -U postgres -d eams2026 -f basedata/oa_data.sql
 psql -h localhost -U postgres -d eams2026 -f basedata/tax_data.sql
+psql -h localhost -U postgres -d eams2026 -f schema/dispatch_signback_schema.sql
+psql -h localhost -U postgres -d eams2026 -f basedata/dispatch_signback_data.sql
+psql -h localhost -U postgres -d eams2026 -f basedata/ship_summary_report_data.sql
+psql -h localhost -U postgres -d eams2026 -f basedata/ship_detail_report_data.sql
 
 # 4. 按需导入当前业务数据（currentdata）
 psql -h localhost -U postgres -d eams2026 -f currentdata/currentdata.sql

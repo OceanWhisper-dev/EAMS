@@ -62,6 +62,18 @@ function isDateLike(s: string): boolean {
   return /^\d+[-/]\d+/.test(s)
 }
 
+/** daterange 动态默认值 'today'：[当日 00:00, 当日 23:59:59]（后端 between 为含边界，end 到秒级末） */
+function todayRange(): Date[] {
+  const now = new Date()
+  return [
+    new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+    new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
+  ]
+}
+
+/** 分组报表取数上限（分组小计需组内行连续且尽量取全，覆盖单日典型数据量） */
+const GROUP_REPORT_PAGE_SIZE = 500
+
 const SESSION_KEY_PREFIX = 'report_viewer_params_'
 
 export function useReportViewer() {
@@ -197,6 +209,92 @@ export function useReportViewer() {
   // 存储过程报表不支持服务端分页，直接加载全量数据
   const isStoredProcedure = computed(() => report.value?.queryType === 'proc')
 
+  // ===== 分组小计：报表字段勾选 isGroupable 后，数据表按组尾插入小计行 =====
+  // 组键字段按字段配置顺序；小计行聚合组内 sum 类型字段（对应 ERP 报表"分组小计"）
+  const groupFields = computed(() =>
+    (report.value?.fields || []).filter(f => f.isGroupable).map(f => f.fieldName))
+  const hasGrouping = computed(() => groupFields.value.length > 0)
+  /** 小计行需聚合求和的字段（summaryType=sum 且显示） */
+  const groupSumFields = computed(() =>
+    (report.value?.fields || [])
+      .filter(f => f.summaryType === 'sum' && f.isDisplay !== false)
+      .map(f => f.fieldName))
+
+  /** 按报表默认排序字段做客户端稳定比较（数字列按数值，其余按中文 locale 序） */
+  function compareGroupRow(a: Record<string, unknown>, b: Record<string, unknown>, field: string, dir: 'asc' | 'desc'): number {
+    const va = a[field]
+    const vb = b[field]
+    const na = Number(va)
+    const nb = Number(vb)
+    const bothNumeric =
+      va !== null && va !== undefined && va !== '' && !isNaN(na) &&
+      vb !== null && vb !== undefined && vb !== '' && !isNaN(nb)
+    let c: number
+    if (bothNumeric) {
+      c = na < nb ? -1 : na > nb ? 1 : 0
+    } else {
+      c = String(va ?? '').localeCompare(String(vb ?? ''), 'zh-Hans-CN', { numeric: true })
+    }
+    return dir === 'desc' ? -c : c
+  }
+
+  /** 分组报表客户端兜底排序（方案 B 双保险）：
+   *  后端分页 SQL 已修复为 ROW_NUMBER 带真实排序列（2026-08-28，见 ReportService.ExecuteRawSql），
+   *  此处再按报表默认排序字段稳定排一次，防止后端未部署新版本/引擎行序差异时组被拆碎；
+   *  数据量 ≤ GROUP_REPORT_PAGE_SIZE（500），排序开销可忽略。
+   *  报表未配置排序时按组键字段排序，保证同组行连续。 */
+  const sortedGroupBaseRows = computed(() => {
+    if (!hasGrouping.value) return filteredRows.value
+    const sorts = (report.value?.sorts || [])
+      .filter(s => s.fieldName)
+      .slice()
+      .sort((x, y) => (x.sortOrder ?? 0) - (y.sortOrder ?? 0))
+      .map(s => ({ field: s.fieldName, dir: (s.direction?.toLowerCase() === 'desc' ? 'desc' : 'asc') as 'asc' | 'desc' }))
+    if (sorts.length === 0) {
+      sorts.push(...groupFields.value.map(f => ({ field: f, dir: 'asc' as const })))
+    }
+    return [...filteredRows.value].sort((a, b) => {
+      for (const s of sorts) {
+        const c = compareGroupRow(a, b, s.field, s.dir)
+        if (c !== 0) return c
+      }
+      return 0
+    })
+  })
+
+  /** 分组小计行（含原始行 + 组尾小计行；null = 非分组报表） */
+  const groupRows = computed<Record<string, unknown>[] | null>(() => {
+    const keys = groupFields.value
+    if (keys.length === 0) return null
+    const rows = sortedGroupBaseRows.value
+    if (rows.length === 0) return []
+    const sumFields = groupSumFields.value
+    const out: Record<string, unknown>[] = []
+    let segStart = 0
+    for (let i = 1; i <= rows.length; i++) {
+      const prev = rows[i - 1]
+      const cur = rows[i]
+      // 组键组合变化（或到末尾）→ 上一个连续段结束，插小计行
+      const changed = !cur || keys.some(k => String(cur[k] ?? '') !== String(prev[k] ?? ''))
+      if (changed) {
+        out.push(...rows.slice(segStart, i))
+        const sub: Record<string, unknown> = { __isSubtotal: true }
+        keys.forEach(k => { sub[k] = prev[k] })
+        for (const s of sumFields) {
+          let total = 0
+          for (let j = segStart; j < i; j++) {
+            const n = Number(rows[j][s])
+            if (!isNaN(n)) total += n
+          }
+          sub[s] = total
+        }
+        out.push(sub)
+        segStart = i
+      }
+    }
+    return out
+  })
+
   // ===== VTable 配置 =====
 
   /** VTable columns：将 result.columns 转为 VTable 列定义，同时处理可见性和排序 */
@@ -206,12 +304,20 @@ export function useReportViewer() {
         field: col.field,
         title: col.title || col.field,
         width: col.width || 120,
-        sort: true,
+        // 分组报表禁用列头排序：客户端排序会打散组内行序，小计行错位
+        sort: hasGrouping.value ? false : true,
       }
       // 日期字段显示为 yyyy-mm-dd：不依赖 col.type，只要值匹配日期模式就格式化
       colDef.fieldFormat = (record: any) => {
         const value = record?.[col.field]
         if (value === null || value === undefined || value === '') return ''
+        // 分组小计行：组键列显示「（组值）」（对应 ERP 报表"（宴长民…）"样式）
+        if (record?.__isSubtotal && groupFields.value.includes(col.field)) {
+          const v = String(value ?? '')
+          return v ? `（${v}）` : v
+        }
+        // 分组小计行：sum 列显示组小计值（如数量列），其余非组键列显示空
+        if (record?.__isSubtotal && !groupSumFields.value.includes(col.field)) return ''
         // 对象类型 → JSON 序列化（避免 [object Object]）
         if (typeof value === 'object') {
           try { return JSON.stringify(value) } catch { return String(value) }
@@ -220,12 +326,22 @@ export function useReportViewer() {
         const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/)
         return m ? `${m[1]}-${m[2]}-${m[3]}` : s
       }
+      // 分组小计行高亮（浅黄底+加粗）：按 record 标记判断，不受单元格值影响
+      if (hasGrouping.value) {
+        colDef.style = (arg: { row: number; col: number; table: any }) => {
+          const rec = arg?.table?.getCellOriginRecord?.(arg.col, arg.row)
+          if (rec?.__isSubtotal) return { bgColor: '#FFF7E0', fontWeight: 'bold' as const }
+          return {}
+        }
+      }
       return colDef
     })
   })
 
-  /** 当前排序状态（同步到 VTable） */
+  /** 当前排序状态（同步到 VTable）
+   *  分组报表不启用表头排序：排序会打散组内行序，小计行错位 */
   const vTableSortState = computed(() => {
+    if (hasGrouping.value) return undefined
     if (!currentSort.value.length) return undefined
     return {
       field: currentSort.value[0].field,
@@ -235,12 +351,24 @@ export function useReportViewer() {
 
   /** VTable options */
   const vTableHeight = computed(() => {
-    const count = result.value.rows.length
+    const count = bodyRowCount.value
     return Math.min(600, Math.max(200, count * 36 + 40))
   })
 
-  /** VTable records（作为独立 prop 传递，保证 records watch 正确触发） */
-  const vTableRecords = computed(() => filteredRows.value)
+  /** VTable records（作为独立 prop 传递，保证 records watch 正确触发）
+   *  分组报表用小计行（含组尾小计），否则用过滤行 */
+  const vTableRecords = computed(() => groupRows.value ?? filteredRows.value)
+
+  /** VTable 表体行数（含小计行，用于自适应高度） */
+  const bodyRowCount = computed(() => vTableRecords.value.length)
+
+  /** 分组报表提示文案（组键标题动态拼接） */
+  const groupHint = computed(() => {
+    const titles = groupFields.value
+      .map(k => (report.value?.fields || []).find(f => f.fieldName === k)?.fieldTitle)
+      .filter(Boolean)
+    return titles.length ? `按 ${titles.join(' + ')} 分组小计（已加载全量数据）` : ''
+  })
 
   const vTableOptions = computed(() => {
     return {
@@ -293,9 +421,9 @@ export function useReportViewer() {
         params,
         sort: currentSort.value.length ? currentSort.value : undefined
       }
-      // 存储过程报表不发分页参数（后端不支持）
+      // 存储过程报表不发分页参数（后端不支持）；分组报表取全量上限（见 handleExecute 注释）
       if (!isStoredProcedure.value) {
-        req.pagination = { page, pageSize: size }
+        req.pagination = { page, pageSize: hasGrouping.value ? GROUP_REPORT_PAGE_SIZE : size }
       }
       const res = await reportApi.executeReport(report.value.id, req)
       result.value = res.data || { columns: [], rows: [] }
@@ -462,6 +590,9 @@ export function useReportViewer() {
         if ((f.controlType === 'salesperson' || f.controlType === 'select') && isRestrictedSalesperson.value) {
           // 业务员（非主管）强制使用自己的编码
           defaults[f.fieldName] = currentSalesperson.value?.salespersonCode
+        } else if ((f.controlType === 'daterange' || f.controlType === 'date') && f.defaultValue === 'today') {
+          // 动态默认值 today：缓存优先，否则解析为当日 00:00~23:59:59
+          defaults[f.fieldName] = cachedParams[f.fieldName] ?? todayRange()
         } else {
           defaults[f.fieldName] = cachedParams[f.fieldName] ?? f.defaultValue ?? undefined
         }
@@ -535,8 +666,9 @@ export function useReportViewer() {
         sort: currentSort.value.length ? currentSort.value : undefined
       }
       // SQL报表发送分页，存储过程报表不发
+      // 分组报表用全量上限：小计行依赖组内行连续，分页截断会导致组尾小计缺失
       if (!isStoredProcedure.value) {
-        req.pagination = { page: 1, pageSize: pageSize.value }
+        req.pagination = { page: 1, pageSize: hasGrouping.value ? GROUP_REPORT_PAGE_SIZE : pageSize.value }
       }
       const res = await reportApi.executeReport(report.value.id, req)
       result.value = res.data || { columns: [], rows: [] }
@@ -868,6 +1000,7 @@ export function useReportViewer() {
     shareTargetType, shareTargetId, shareLoading,
     // computed
     filteredRows, visibleColumns, isStoredProcedure,
+    hasGrouping, groupHint,
     vTableColumns, vTableSortState, vTableHeight, vTableRecords, vTableOptions,
     activeViewName,
     // 函数

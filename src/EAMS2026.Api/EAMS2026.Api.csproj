@@ -4,9 +4,9 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.6.2026.0820</Version>
-    <AssemblyVersion>0.6.2026.0820</AssemblyVersion>
-    <FileVersion>0.6.2026.0820</FileVersion>
+    <Version>0.6.2026.1016</Version>
+    <AssemblyVersion>0.6.2026.1016</AssemblyVersion>
+    <FileVersion>0.6.2026.1016</FileVersion>
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
 

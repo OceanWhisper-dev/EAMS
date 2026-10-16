@@ -115,14 +115,22 @@ public static class DependencyInjection
         services.AddScoped<ITaxInvoiceRepository, TaxInvoiceRepository>();
         // 批量开票：勾选明细中间表名（开发=ufdata_008.dbo.tax_CheckingLog；生产=本库 dbo.tax_CheckingLog）
         var checkingLogTable = configuration["ErpSettings:CheckingLogTable"] ?? "ufdata_008.dbo.tax_CheckingLog";
+        // 基础数据定时修复基准表名：默认在辅助库 ufdata_{账套}（辅助库原表即基准，SP 见 scripts/tax-repair-u8-sqlserver2005.sql）
+        var baselineDb = $"ufdata_{erpAccountSet}";
+        var goodsBaselineTable = configuration["ErpSettings:BaseDataTables:Goods"] ?? $"{baselineDb}.dbo.tax_GoodsTaxCode";
+        var customerBaselineTable = configuration["ErpSettings:BaseDataTables:Customer"] ?? $"{baselineDb}.dbo.tax_CustomerInfo";
         services.AddScoped<ITaxErpRepository>(sp => new TaxErpRepository(
             sp.GetRequiredService<ErpConnectionFactory>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TaxErpRepository>>(),
-            checkingLogTable));
+            checkingLogTable,
+            goodsBaselineTable,
+            customerBaselineTable));
         services.AddScoped<ITaxExcelImportService, TaxExcelImportService>();
         // 批量开票（TaxBatchInvoice）：批次/模板/基础数据仓储 + Excel 辅助 + 服务
         services.AddScoped<ITaxBatchInvoiceRepository, TaxBatchInvoiceRepository>();
         services.AddScoped<ITaxBatchExcelService, TaxBatchExcelService>();
+        // 发货签回（Web 化迁移自 WinFormsErpDispatchSignback）
+        services.AddScoped<IDispatchSignbackRepository, DispatchSignbackRepository>();
 
         return services;
     }

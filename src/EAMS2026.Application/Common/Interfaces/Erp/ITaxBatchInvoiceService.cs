@@ -86,4 +86,18 @@ public interface ITaxBatchInvoiceService
 
     /// <summary>清空基础数据（type=goods|customer；仅税票管理员，需二次确认标记）</summary>
     Task<int> ClearBaseDataAsync(string type, string confirmToken, long? userId);
+
+    /// <summary>
+    /// 检查并修复 U8 存货档案 inventory.cinvdefine5（商品税收编码页"检查修复 U8"按钮）：
+    /// 以本地 tax_goods_tax_code 为准覆盖写（有值也覆盖，与保存/导入回写原则一致），
+    /// WHERE cinvccode 命中该分类下全部存货行；U8 中不存在该分类仅统计不修改。
+    /// </summary>
+    Task<TaxU8RepairResult> RepairGoodsU8Async();
+
+    /// <summary>
+    /// 检查并修复 U8 客户档案 Customer（客户开票信息页"检查修复 U8"按钮）：
+    /// 以本地 tax_customer_info 为准覆盖写（语义与保存一致）；同名多行全部覆盖更新并计入 Repaired；
+    /// 匹配 0 行（U8 中未找到）→ 计入 Mismatch（仅统计不修改）。
+    /// </summary>
+    Task<TaxU8RepairResult> RepairCustomerU8Async();
 }

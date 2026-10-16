@@ -26,6 +26,9 @@ param(
     [string]$PgPassword = "postgres"
 )
 
+# 控制台/管道输出统一为 UTF-8，避免 npm/Vite 输出的 ✓、│ 等字符在 GBK 代码页下显示乱码
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
 # ================================================================
 #  路径配置
 # ================================================================
@@ -123,15 +126,30 @@ if (-not $SkipFrontend) {
     Write-Step "[2/4] Building frontend Web..." "HEADER"
 
     $env:Path = "$nodePath;$env:Path"
+    # 构建输出同时写入日志文件；历史问题：构建进程被系统静默杀死时控制台无任何报错，只能靠日志定位
+    $buildLog = Join-Path $publishDir "frontend-build.log"
+    # 预留更大的 Node 堆空间，降低 monaco/vtable 等大体积打包时内存不足被 OOM 杀进程的风险
+    if (-not $env:NODE_OPTIONS) {
+        $env:NODE_OPTIONS = "--max-old-space-size=8192"
+    }
+
     Push-Location $webDir
-    & npm run build
-    $exitCode = $LASTEXITCODE
+    $exitCode = 1
+    & npm run build 2>&1 | Tee-Object -FilePath $buildLog
+    if ($null -ne $LASTEXITCODE) { $exitCode = $LASTEXITCODE }
     Pop-Location
 
     if ($exitCode -ne 0) {
-        Write-Step "Frontend build failed" "ERROR"
+        Write-Step "Frontend build failed (exit code: $exitCode)" "ERROR"
+        Write-Step "  Full build log: $buildLog" "WARN"
+        Write-Step "  Last 30 lines of the log:" "WARN"
+        if (Test-Path $buildLog) {
+            Get-Content $buildLog -Tail 30 | ForEach-Object { Write-Host "    $_" }
+        }
+        Write-Step "  Hint: if the log ends abruptly without an error message, the node process was killed (likely OOM). Stop 'npm run dev' / other memory-heavy processes and retry." "WARN"
         exit 1
     }
+    Remove-Item $buildLog -Force -ErrorAction SilentlyContinue
     Write-Step "  Frontend build done" "OK"
 } else {
     Write-Step "[2/4] Skipped frontend build (-SkipFrontend)" "WARN"

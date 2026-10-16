@@ -147,6 +147,12 @@
                 <el-checkbox v-model="row.isFilterable" />
               </template>
             </el-table-column>
+            <el-table-column label="分组" width="70" align="center">
+              <template #default="{ row }">
+                <!-- 勾选后查看器数据表按组尾插入小计行（组键按字段顺序生效） -->
+                <el-checkbox v-model="row.isGroupable" />
+              </template>
+            </el-table-column>
             <el-table-column label="汇总方式" width="140">
               <template #default="{ row }">
                 <!-- M-TOTAL 设置化：下拉选择汇总方式（与后端 ComputeSummaryValue 类型对应），
@@ -757,6 +763,7 @@ async function handleTestRun() {
         width: f.width,
         align: f.align,
         isSortable: f.isSortable,
+        isGroupable: f.isGroupable,
         summaryType: f.summaryType || '',
         formatPattern: f.formatPattern
       })),

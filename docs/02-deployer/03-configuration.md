@@ -9,7 +9,7 @@
 ```json
 {
   "EAMS": {
-    "Version": "v0.6.2026.0820",
+    "Version": "v0.6.2026.1016",
     "BuildDate": "2026-06-29"
   },
   "Serilog": { /* 日志配置 */ },

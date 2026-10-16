@@ -229,3 +229,27 @@ public class GeneratedIdlsidResult
 {
     public List<long> Idlsids { get; set; } = new();
 }
+
+/// <summary>U8 档案检查修复结果（以本地基准覆盖写；U8 中未找到对应档案的仅统计）</summary>
+public class TaxU8RepairResult
+{
+    /// <summary>已回填的 U8 档案行数（以本地值覆盖写，有值也覆盖；同名客户/同分类存货行均计入）</summary>
+    public int Repaired { get; set; }
+    /// <summary>未修复数（U8 中未找到对应档案 / 更新影响 0 行，仅统计不修改）</summary>
+    public int Mismatch { get; set; }
+    /// <summary>未修复明细列表（供前端列表展示/导出）</summary>
+    public List<TaxU8RepairItem> Unrepaired { get; set; } = new();
+}
+
+/// <summary>检查修复 U8 未修复项明细</summary>
+public class TaxU8RepairItem
+{
+    /// <summary>主键标识：商品=存货分类编码 cinvccode；客户=客户名称</summary>
+    public string Key { get; set; } = "";
+    /// <summary>本地期望值（商品=税收分类编码；客户=本地开票信息摘要）</summary>
+    public string Expected { get; set; } = "";
+    /// <summary>U8 当前值（预留：当前实现未回读 U8 原值，恒为空）</summary>
+    public string? U8Current { get; set; }
+    /// <summary>未修复原因：U8 中未找到 / 更新影响 0 行</summary>
+    public string ReasonText { get; set; } = "";
+}

@@ -12,17 +12,24 @@ export default defineConfig({
     }
   },
   build: {
+    // 阈值取 4500：monaco 分包约 4.3MB（gzip 1.1MB）是编辑器本体固定体积，
+    // 高于该值才告警，既消除日常构建的大包噪音，又保留对异常膨胀的提示
+    chunkSizeWarningLimit: 4500,
     rollupOptions: {
       output: {
-        // 手动分包：把大体积依赖拆为独立 chunk，避免单一巨型 bundle 与首屏阻塞
+        // 手动分包：把大体积/独立演进的依赖拆为独立 chunk，避免单一巨型 bundle 与首屏阻塞；
+        // 各库独立成包后，单独升级时其余 chunk 哈希不变，浏览器缓存可复用
         manualChunks(id: string) {
           if (!id.includes('node_modules')) return
           // 注意顺序：先匹配更具体的包名，避免 'vue-router' 被 'vue' 前缀误命中
           if (id.includes('monaco-editor')) return 'monaco'
           if (id.includes('@visactor')) return 'vtable'
-          if (id.includes('echarts')) return 'echarts'
+          if (id.includes('echarts') || id.includes('zrender')) return 'echarts'
           if (id.includes('xlsx')) return 'xlsx'
           if (id.includes('element-plus')) return 'element-plus'
+          if (id.includes('@microsoft/signalr')) return 'signalr'
+          if (id.includes('axios')) return 'axios'
+          if (id.includes('dayjs')) return 'dayjs'
           if (id.includes('vue-router') || id.includes('pinia')) return 'vue-vendor'
           if (id.includes('vue')) return 'vue-vendor'
           return 'vendor'

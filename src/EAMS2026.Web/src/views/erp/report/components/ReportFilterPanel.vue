@@ -60,6 +60,16 @@ watch(() => props.filterValues, (val) => {
 // 日期范围快捷选项
 const dateShortcuts = [
   {
+    text: '今日',
+    value: () => {
+      const now = new Date()
+      return [
+        new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+        new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
+      ]
+    }
+  },
+  {
     text: '本年',
     value: () => {
       const now = new Date()

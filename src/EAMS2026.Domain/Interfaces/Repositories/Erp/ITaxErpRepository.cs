@@ -64,6 +64,65 @@ public interface ITaxErpRepository
     /// ERP 连接/执行失败返回 null（调用方必须检测并报错，避免静默当作生成 0 行）
     /// </summary>
     Task<List<TaxBatchResultSetDto>?> CallGenerateTaxInvoiceDataAsync(DateTime checkTime);
+
+    /// <summary>
+    /// 回填 U8 存货档案 inventory.cinvdefine5（税收分类编码，按存货分类编码 cinvccode 批量更新）。
+    /// 规则：GoodsTaxCode 为空跳过；U8 中不存在该存货分类（UPDATE 影响 0 行）抛异常中止。
+    /// </summary>
+    Task BackfillInventoryTaxCodeAsync(IReadOnlyCollection<(string Cinvccode, string GoodsTaxCode)> items);
+
+    /// <summary>
+    /// 检查并修复 U8 存货档案 inventory.cinvdefine5：
+    /// 以本地为准覆盖写（有值也覆盖，与保存/导入回写原则一致），
+    /// WHERE cinvccode 命中该分类下全部存货行；U8 中不存在该分类计入未修复（仅统计不报错）。
+    /// </summary>
+    Task<TaxU8RepairResult> RepairInventoryTaxCodesAsync(IReadOnlyDictionary<string, string> cinvccodeToTaxCode);
+
+    /// <summary>
+    /// 回填 U8 客户档案 Customer（按客户名称 cCusName 精确匹配，以本地为准覆盖写）。
+    /// 字段映射：taxpayer_id→cCusRegCode, address→cCusAddress, phone→cCusBP,
+    /// bank_name→cCusBank, bank_account_number→cCusAccount, email→cCusEmail。
+    /// 规则：CustomerName 为空跳过；U8 匹配 0 行（客户不存在）跳过并返回该客户名称（不抛异常，由调用方决定处理）；
+    /// 匹配 1 行或多行（同名）均执行覆盖更新（WHERE cCusName 命中全部同名客户行，与"检查修复 U8"原则一致）；
+    /// 写失败抛异常（SafeErpWriteAsync 语义，调用方不得静默降级）。
+    /// </summary>
+    /// <returns>U8 中未找到的客户名称列表（其余已成功覆盖回写）</returns>
+    Task<List<string>> BackfillCustomerInfoAsync(IReadOnlyCollection<TaxCustomerInfoDto> items);
+
+    /// <summary>
+    /// 检查并修复 U8 客户档案 Customer（语义与保存一致：以本地为准覆盖写）。
+    /// 每客户匹配 1 行或多行（同名）→ 全部覆盖并计入 Repaired；匹配 0 行 → 计入 Mismatch（未覆盖，仅统计不报错）。
+    /// </summary>
+    Task<TaxU8RepairResult> RepairCustomerInfosAsync(IReadOnlyCollection<TaxCustomerInfoDto> items);
+
+    /// <summary>
+    /// 同步客户开票信息到 U8 基准表（定时修复 dflproc_taxRepairCustomerU8 的取数源）：
+    /// 按 customerName upsert（UPDATE 命中则覆盖，否则 INSERT；customerName 空跳过）。
+    /// 与 U8 库 scripts/tax-repair-u8-sqlserver2005.sql 中基准表 DDL 对应。
+    /// 写失败抛异常（SafeErpWriteAsync 语义，调用方不得静默降级）。
+    /// </summary>
+    Task UpsertCustomerInfoBaselinesAsync(IReadOnlyCollection<TaxCustomerInfoDto> items);
+
+    /// <summary>
+    /// 同步商品税收编码到 U8 基准表（定时修复 dflproc_taxRepairGoodsU8 的取数源）：
+    /// 按 cInvCCode upsert（UPDATE 命中则覆盖，否则 INSERT；cInvCCode 空跳过）。
+    /// 写失败抛异常（SafeErpWriteAsync 语义，调用方不得静默降级）。
+    /// </summary>
+    Task UpsertGoodsTaxCodeBaselinesAsync(IReadOnlyCollection<(string Cinvccode, string Cinvcname, string GoodsTaxCode)> items);
+
+    /// <summary>
+    /// 清空 U8 商品税收编码基准表（与 ClearBaseData(goods) 联动）：
+    /// 须在本地 PG 清空之前成功，防止定时修复 dflproc_taxRepairGoodsU8 用已清空的旧基准回写 inventory。
+    /// 写失败抛异常（SafeErpWriteAsync 语义，调用方不得静默降级）。
+    /// </summary>
+    Task ClearGoodsTaxCodeBaselinesAsync();
+
+    /// <summary>
+    /// 清空 U8 客户开票信息基准表（与 ClearBaseData(customer) 联动）：
+    /// 须在本地 PG 清空之前成功，防止定时修复 dflproc_taxRepairCustomerU8 用已清空的旧基准回写 Customer。
+    /// 写失败抛异常（SafeErpWriteAsync 语义，调用方不得静默降级）。
+    /// </summary>
+    Task ClearCustomerInfoBaselinesAsync();
 }
 
 /// <summary>ERP客户参照（含税号，用于核销匹配）</summary>
