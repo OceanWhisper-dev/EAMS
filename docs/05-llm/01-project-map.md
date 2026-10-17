@@ -9,7 +9,7 @@
 | 项目 | 内容 |
 |------|------|
 | 项目名 | EAMS2026 企业管理系统 |
-| 版本 | v0.8.26289.08010 |
+| 版本 | v0.8.26290.08012 |
 | 架构 | .NET 8 + Vue 3 + PostgreSQL |
 | 代码路径 | `D:\Codes\Projects\eams2026\src` |
 | 模块 | 系统管理 / 考勤 / ERP 辅助（单据修改·报表·税票）/ OA 签呈 / 消息 / 仪表盘 |
@@ -95,7 +95,7 @@ src/
         │   ├── oa/                  # OA 签呈（列表/设计器/审批/模板）
         │   ├── message/             # 消息（3 个页面）
         │   └── test/                # 测试（3 个页面）
-        ├── router/                  # Vue Router 配置（meta.permission 权限守卫）
+        ├── router/                  # 半数据驱动路由：componentMap（path→组件）+ dynamicRoutes（my-menu 动态安装）+ index.ts（守卫 meta.permission 校验）
         ├── stores/                  # Pinia 状态管理
         ├── composables/             # 组合式函数（useReportViewer/useReportCache/useSalespersonScope）
         ├── directives/              # 自定义指令（v-permission）

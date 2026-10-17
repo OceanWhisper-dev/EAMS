@@ -4,7 +4,7 @@
 .DESCRIPTION
     Backup current API -> deploy new version -> restart service -> verify.
 .PARAMETER PublishDir
-    Publish directory, default publish/v0.8.26289.08010
+    Publish directory, default publish/v0.8.26290.08012
 .PARAMETER Host
     Target server IP, default 192.168.101.31
 .PARAMETER ApiPath
@@ -19,13 +19,13 @@
     Auto-accept host keys
 .EXAMPLE
     .\scripts\deploy-lxc131.ps1
-    .\scripts\deploy-lxc131.ps1 -PublishDir "publish/v0.8.26289.08010"
+    .\scripts\deploy-lxc131.ps1 -PublishDir "publish/v0.8.26290.08012"
 .NOTES
     Requires PuTTY (plink.exe + pscp.exe), auto-download if missing.
 #>
 
 param(
-    [string]$PublishDir = "D:\Codes\Projects\eams2026\publish\v0.8.26289.08010",
+    [string]$PublishDir = "D:\Codes\Projects\eams2026\publish\v0.8.26290.08012",
     [string]$Hostname = "192.168.101.31",
     [string]$ApiPath = "/var/www/eams/api",
     [string]$ServiceName = "eams-api",

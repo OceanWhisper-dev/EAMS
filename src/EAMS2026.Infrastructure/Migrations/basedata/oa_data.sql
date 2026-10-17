@@ -524,3 +524,29 @@ BEGIN
             FOREIGN KEY (sign_form_type_code) REFERENCES oa_sign_form_template(template_code);
     END IF;
 END $$;
+
+-- ============================================================
+-- M2 修复：签呈按钮权限归位到「签呈」容器（幂等）
+-- 背景：本文件 PART 1 建的 6 个按钮（view/create/approve/delete/template/contact）
+--       曾直挂 OA审批（oa-signform）下；tax_data.sql 后续在 OA审批 下建了
+--       真实容器菜单「签呈」（oa-signform:menu）。权限管理树中按钮散落在
+--       OA审批 直下、与签呈容器并列，层次不对。
+-- 修复：按钮 parent_id 统一改挂 oa-signform:menu 下，排序 view(1) create(2)
+--       approve(3) delete(4) template(5) contact(6)。仅改挂载点，权限码与
+--       角色授权不变（按钮不出现在侧边栏，不影响菜单）。
+-- ============================================================
+UPDATE sys_permissions
+   SET parent_id = (SELECT id FROM sys_permissions WHERE code = 'oa-signform:menu' AND is_deleted = FALSE LIMIT 1),
+       sort_order = v.sort,
+       updated_at = NOW()
+FROM (VALUES
+    ('oa-signform:view',      1),
+    ('oa-signform:create',    2),
+    ('oa-signform:approve',   3),
+    ('oa-signform:delete',    4),
+    ('oa-signform:template',  5),
+    ('oa-signform:contact',   6)
+) AS v(code, sort)
+WHERE sys_permissions.code = v.code
+  AND sys_permissions.is_deleted = FALSE
+  AND sys_permissions.parent_id <> (SELECT id FROM sys_permissions WHERE code = 'oa-signform:menu' AND is_deleted = FALSE LIMIT 1);

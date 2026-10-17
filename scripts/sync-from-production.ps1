@@ -51,6 +51,8 @@ $Config = @{
     RemoteBackup  = "/db/backups/eams"
     PuTTY_Url     = "https://the.earth.li/~sgtatham/putty/latest/w64/"
     LocalPgBin    = "D:\Scoop\apps\postgresql\current\bin"   # 本地 PostgreSQL 工具目录
+    LocalAppUser  = "eams_user"                              # 程序端连接用户（恢复后对象属主）
+    LocalAppsettings = Join-Path $PSScriptRoot "..\src\EAMS2026.Api\appsettings.json"   # 从中解析 eams_user 密码
 }
 
 # 默认备份目录
@@ -366,15 +368,53 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Step "数据库创建成功" "OK"
 
+# ── 保证本地 eams_user 角色存在（程序端连接用户，恢复后对象属主） ──
+$appUser = $Config.LocalAppUser
+$appUserPwd = $null
+if (Test-Path $Config.LocalAppsettings) {
+    try {
+        $connStr = (Get-Content $Config.LocalAppsettings -Raw | ConvertFrom-Json).ConnectionStrings.DefaultConnection
+        if ($connStr -match "Username=$appUser.*?Password=([^;]+)") { $appUserPwd = $Matches[1] }
+    } catch { }
+}
+if (-not $appUserPwd) {
+    Write-Step "未能从 appsettings.json 解析 $appUser 密码，请手动输入" "WARN"
+    $securePwd = Read-Host -Prompt "请输入本地 $appUser 的密码" -AsSecureString
+    $cred = New-Object System.Management.Automation.PSCredential("user", $securePwd)
+    $appUserPwd = $cred.GetNetworkCredential().Password
+}
+$roleExists = ((& $psql -h localhost -p $DbPort -U postgres -d postgres -t -A -c "SELECT 1 FROM pg_roles WHERE rolname='$appUser';" 2>&1) -join "").Trim()
+if ($roleExists -ne "1") {
+    Write-Step "本地角色 $appUser 不存在，正在创建..." "INFO"
+    $createRoleResult = & $psql -h localhost -p $DbPort -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE $appUser LOGIN PASSWORD '$appUserPwd';" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Step "创建角色 $appUser 失败: $createRoleResult" "ERROR"
+        exit 1
+    }
+    Write-Step "角色 $appUser 已创建" "OK"
+} else {
+    Write-Step "本地角色 $appUser 已存在" "OK"
+}
+
+# PostgreSQL 15+ 的 public schema 仅库主可写，恢复前必须先把库属主改为 eams_user，否则所有 CREATE 都会 permission denied
+Write-Step "设置数据库属主为 $appUser（恢复前提）..." "INFO"
+$ownerResult = & $psql -h localhost -p $DbPort -U postgres -d postgres -v ON_ERROR_STOP=1 -c "ALTER DATABASE ${DbName} OWNER TO $appUser;" 2>&1
+if ($LASTEXITCODE -ne 0) {
+    Write-Step "设置数据库属主失败: $ownerResult" "ERROR"
+    exit 1
+}
+$null = & $psql -h localhost -p $DbPort -U postgres -d $DbName -v ON_ERROR_STOP=1 -c "GRANT ALL ON SCHEMA public TO $appUser;" 2>&1
+Write-Step "数据库属主已设为 $appUser" "OK"
+
 Write-Step "步骤 3/3：从备份文件恢复..." "HEADER"
 Write-Step "恢复中，请耐心等待..." "INFO"
-$restoreResult = & $pgRestore -h localhost -p $DbPort -U postgres -d $DbName --no-owner --no-acl -j 4 $localDumpPath 2>&1
+# --no-owner 跳过 dump 里的 ALTER OWNER 语句，配合 --role 让所有对象直接以 eams_user 身份创建（需先已把库属主设为 eams_user）
+$restoreResult = & $pgRestore -h localhost -p $DbPort -U postgres -d $DbName --role=$appUser --no-owner --no-acl -j 4 $localDumpPath 2>&1
 if ($LASTEXITCODE -eq 0) {
     Write-Step "数据库恢复成功" "OK"
 } else {
-    # pg_restore 通常有很多非致命警告，检查是否真的有表
-    $tableCheck = & $psql -h localhost -p $DbPort -U postgres -d $DbName -t -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';" 2>&1
-    $tableCount = $tableCheck.Trim()
+    # pg_restore 通常有很多非致命警告，检查是否真的有表（-A 避免 "(1 row)" 干扰，join 归一为数组/多行输出）
+    $tableCount = ((& $psql -h localhost -p $DbPort -U postgres -d $DbName -t -A -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';" 2>&1) -join "").Trim()
     if ($tableCount -match '^\d+$' -and [int]$tableCount -gt 0) {
         Write-Step "数据库恢复完成（有 ${tableCount} 张表，非致命警告已忽略）" "OK"
     } else {
@@ -384,11 +424,15 @@ if ($LASTEXITCODE -eq 0) {
     }
 }
 
-# 验证
+# 验证（库属主已在恢复前设为 eams_user，--no-owner + --role 保证对象属主一致）
 Write-Step "正在验证本地数据库..." "HEADER"
-$finalTableCount = & $psql -h localhost -p $DbPort -U postgres -d $DbName -t -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';" 2>&1
-$finalCount = $finalTableCount.Trim()
+$finalCount = ((& $psql -h localhost -p $DbPort -U postgres -d $DbName -t -A -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';" 2>&1) -join "").Trim()
 Write-Step "本地数据库 ${DbName} 包含 ${finalCount} 张表" "OK"
+$ownerCount = ((& $psql -h localhost -p $DbPort -U postgres -d $DbName -t -A -c "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tableowner='$appUser';" 2>&1) -join "").Trim()
+Write-Step "属主为 $appUser 的表: ${ownerCount}/${finalCount}" "INFO"
+if ($ownerCount -ne $finalCount) {
+    Write-Step "警告：存在非 $appUser 属主的表，请检查 pg_restore 输出" "WARN"
+}
 
 # ── 完成 ──
 Write-Host ""

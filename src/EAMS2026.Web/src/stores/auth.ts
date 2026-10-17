@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import request, { api, type ApiResult } from '@/utils/request'
 import { useTabsStore } from './tabs'
+// 仅引值函数（卸载动态路由）；dynamicRoutes 对本文件只做 type 导入，无循环依赖
+import { resetDynamicRoutes } from '@/router/dynamicRoutes'
 
 /** 登录接口返回数据格式 */
 interface LoginResponse {
@@ -155,8 +157,10 @@ export const useAuthStore = defineStore('auth', () => {
   /**
    * 用户登出。
    * 清除所有状态和 localStorage，路由守卫会自动跳转到登录页。
+   * 同时卸载动态路由：防止下一个用户（或未登录直接改 URL）访问上一用户的页面。
    */
   function logout() {
+    resetDynamicRoutes()
     token.value = ''
     username.value = ''
     employeeName.value = ''
