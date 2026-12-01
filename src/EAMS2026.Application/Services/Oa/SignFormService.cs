@@ -91,10 +91,14 @@ public class SignFormService : ISignFormService
 
     /// <summary>
     /// 解析签呈数据权限（管理员可配置，走 DataPermissionContext，模块标识 signform）：
-    /// 将解析出的目标（部门/员工/销售员）映射为 attender 姓名集合；ALL 或无可视目标时返回 null（不过滤）。
+    /// 将解析出的目标（部门/员工/销售员）映射为 attender 姓名集合；ALL 时返回 null（不过滤）。
+    /// C2 修复：解析结果为空集合（无可视目标，含用户未关联员工等场景）时返回哨兵值强制空结果，
+    /// 不再回落为 null（不过滤）——旧写法会让数据权限配置失效形成旁路，与 tax/vouch 模块的
+    /// __NO_SALESPERSON__ 哨兵模式一致。哨兵不匹配任何真实经办人姓名。
     /// </summary>
     private async Task<string[]?> ResolveAttenderNamesAsync(long userId)
     {
+        const string noAttenderSentinel = "__NO_ATTENDER__";
         var result = await _dataPermissionContext.ResolveAsync(userId, "signform");
         if (result.IsAll)
             return null;
@@ -130,16 +134,31 @@ public class SignFormService : ISignFormService
                 if (!string.IsNullOrWhiteSpace(name)) names.Add(name);
         }
 
-        return names.Count > 0 ? names.ToArray() : null;
+        return names.Count > 0 ? names.ToArray() : [noAttenderSentinel];
     }
 
-    public async Task<SignFormDetailDto?> GetDetailAsync(long id)
+    public async Task<SignFormDetailDto?> GetDetailAsync(long id, long userId)
     {
         var form = await _formRepo.GetByIdAsync(id);
         if (form == null) return null;
+        // C1 修复（IDOR）：详情可见性与列表数据权限同口径——
+        // 管理员、创建人可见；待审批单对持有签呈权限的用户开放（现有审批流程无指定审批人机制，
+        // 审批人打开详情依赖此口径）；其余按数据权限解析的经办人姓名集合判定，与 QueryListAsync 一致。
+        if (!await IsAdminAsync(userId) && form.CreatedBy != userId && form.Status != "Pending")
+        {
+            var visibleNames = await ResolveAttenderNamesAsync(userId);
+            if (visibleNames != null && !visibleNames.Contains(form.Attender ?? ""))
+                return null;
+        }
+        return await GetDetailCoreAsync(form);
+    }
+
+    /// <summary>加载模板/审批流/ERP 关联组装详情，不做可见性校验（供创建人创建后回显复用）</summary>
+    private async Task<SignFormDetailDto> GetDetailCoreAsync(SignForm form)
+    {
         var template = await _templateRepo.GetByTemplateCodeAsync(form.TemplateCode);
-        var flows = await _flowRepo.GetBySignFormIdAsync(id);
-        var erpLinks = await _erpLinkRepo.GetBySignFormIdAsync(id);
+        var flows = await _flowRepo.GetBySignFormIdAsync(form.Id);
+        var erpLinks = await _erpLinkRepo.GetBySignFormIdAsync(form.Id);
         return MapToDetailDto(form, template?.TemplateName ?? form.TemplateCode, flows, erpLinks);
     }
 
@@ -190,7 +209,9 @@ public class SignFormService : ISignFormService
             Status = "Draft", CreatedBy = userId, CreatedAt = DateTime.UtcNow, UpdatedBy = userId, UpdatedAt = DateTime.UtcNow
         };
         var formId = await _formRepo.AddAsync(entity);
-        var detail = await GetDetailAsync(formId);
+        // 创建回显：创建人刚创建的单据必对本人可见，直接走无校验的详情组装
+        var created = await _formRepo.GetByIdAsync(formId);
+        var detail = created == null ? null : await GetDetailCoreAsync(created);
         return (true, "签呈创建成功", detail);
     }
 

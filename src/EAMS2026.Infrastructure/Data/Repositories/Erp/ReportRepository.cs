@@ -1049,4 +1049,148 @@ public class ReportRepository : IReportRepository
             return false;
         }
     }
+
+    // ===== 视图所有权转移（管理员） =====
+
+    /// <summary>查报表下全部保存视图（表格+透视，管理员转移用）</summary>
+    public async Task<ReportAllViewsDto> GetAllViewsForTransferAsync(long reportId)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        var tableRows = await conn.QueryAsync<ReportViewTransferItem>(
+            @"SELECT autoid AS Autoid, view_name AS ViewName, user_id AS UserId,
+                     COALESCE(created_by_name, '') AS CreatorName, is_last AS IsLast, is_shared AS IsShared
+              FROM erp_rpt_table_view WHERE report_id = @ReportId
+              ORDER BY user_id, updated_at DESC", new { ReportId = reportId });
+        var pivotRows = await conn.QueryAsync<ReportViewTransferItem>(
+            @"SELECT autoid AS Autoid, pivot_name AS ViewName, user_id AS UserId,
+                     COALESCE(created_by_name, '') AS CreatorName, is_last AS IsLast, is_shared AS IsShared
+              FROM erp_rpt_pivot_view WHERE report_id = @ReportId
+              ORDER BY user_id, updated_at DESC", new { ReportId = reportId });
+        return new ReportAllViewsDto { TableViews = tableRows.ToList(), PivotViews = pivotRows.ToList() };
+    }
+
+    /// <summary>
+    /// 转移单个表格视图所有权。联动：目标用户同报表旧 is_last 清零（每用户一份"最后使用"）；
+    /// is_shared=TRUE；原所有者写入共享表（转移后原所有者仍可经共享访问该格式）。
+    /// 全部语句在单事务内执行，部分失败整体回滚。
+    /// </summary>
+    public async Task<(bool Ok, string Msg)> TransferTableViewAsync(long viewId, long targetUserId)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        conn.Open();
+        var from = await conn.ExecuteScalarAsync<long?>(
+            "SELECT user_id FROM erp_rpt_table_view WHERE autoid = @Id", new { Id = viewId });
+        if (from == null) return (false, "视图不存在");
+        if (from == targetUserId) return (false, "该视图已属于目标用户");
+        var reportId = await conn.ExecuteScalarAsync<long>(
+            "SELECT report_id FROM erp_rpt_table_view WHERE autoid = @Id", new { Id = viewId });
+
+        using var tx = conn.BeginTransaction();
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_table_view SET user_id = @Target, is_last = FALSE, updated_at = NOW() WHERE autoid = @Id",
+            new { Id = viewId, Target = targetUserId }, tx);
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_table_view SET is_last = FALSE WHERE report_id = @ReportId AND user_id = @Target",
+            new { ReportId = reportId, Target = targetUserId }, tx);
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_table_view SET is_shared = TRUE WHERE autoid = @Id", new { Id = viewId }, tx);
+        await conn.ExecuteAsync(
+            @"INSERT INTO erp_rpt_table_view_share (view_id, target_type, target_id)
+              VALUES (@Id, 'user', @From) ON CONFLICT (view_id, target_type, target_id) DO NOTHING",
+            new { Id = viewId, From = from }, tx);
+        tx.Commit();
+        return (true, $"已转移给用户 {targetUserId}，原所有者保留共享访问");
+    }
+
+    /// <summary>按报表批量转移某用户的全部表格视图（交接场景）。
+    /// 先 SELECT 出受影响 autoid，转移/共享/标记全部严格限定在这批 id 上
+    /// （按 user_id=@Target 二次过滤会波及目标用户原有视图，造成越权共享）；全部语句单事务。</summary>
+    public async Task<(bool Ok, int Count, string Msg)> TransferTableViewsByReportAsync(long reportId, long fromUserId, long targetUserId)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+
+        var ids = (await conn.QueryAsync<long>(
+            "SELECT autoid FROM erp_rpt_table_view WHERE report_id = @ReportId AND user_id = @From",
+            new { ReportId = reportId, From = fromUserId }, tx)).ToList();
+        if (ids.Count == 0) return (false, 0, "来源用户在该报表下没有保存的表格格式");
+
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_table_view SET user_id = @Target, is_last = FALSE, updated_at = NOW() WHERE autoid = ANY(@Ids)",
+            new { Ids = ids, Target = targetUserId }, tx);
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_table_view SET is_last = FALSE WHERE report_id = @ReportId AND user_id = @Target",
+            new { ReportId = reportId, Target = targetUserId }, tx);
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_table_view SET is_shared = TRUE WHERE autoid = ANY(@Ids)",
+            new { Ids = ids }, tx);
+        await conn.ExecuteAsync(
+            @"INSERT INTO erp_rpt_table_view_share (view_id, target_type, target_id)
+              SELECT autoid, 'user', @From FROM erp_rpt_table_view WHERE autoid = ANY(@Ids)
+              ON CONFLICT (view_id, target_type, target_id) DO NOTHING",
+            new { Ids = ids, From = fromUserId }, tx);
+        tx.Commit();
+        return (true, ids.Count, $"已转移 {ids.Count} 个表格格式");
+    }
+
+    /// <summary>转移单个透视表视图所有权（联动逻辑同表格视图）。全部语句单事务。</summary>
+    public async Task<(bool Ok, string Msg)> TransferPivotViewAsync(long pivotViewId, long targetUserId)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        conn.Open();
+        var from = await conn.ExecuteScalarAsync<long?>(
+            "SELECT user_id FROM erp_rpt_pivot_view WHERE autoid = @Id", new { Id = pivotViewId });
+        if (from == null) return (false, "视图不存在");
+        if (from == targetUserId) return (false, "该视图已属于目标用户");
+        var reportId = await conn.ExecuteScalarAsync<long>(
+            "SELECT report_id FROM erp_rpt_pivot_view WHERE autoid = @Id", new { Id = pivotViewId });
+
+        using var tx = conn.BeginTransaction();
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_pivot_view SET user_id = @Target, is_last = FALSE, updated_at = NOW() WHERE autoid = @Id",
+            new { Id = pivotViewId, Target = targetUserId }, tx);
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_pivot_view SET is_last = FALSE WHERE report_id = @ReportId AND user_id = @Target",
+            new { ReportId = reportId, Target = targetUserId }, tx);
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_pivot_view SET is_shared = TRUE WHERE autoid = @Id", new { Id = pivotViewId }, tx);
+        await conn.ExecuteAsync(
+            @"INSERT INTO erp_rpt_pivot_view_share (pivot_view_id, target_type, target_id)
+              VALUES (@Id, 'user', @From) ON CONFLICT (pivot_view_id, target_type, target_id) DO NOTHING",
+            new { Id = pivotViewId, From = from }, tx);
+        tx.Commit();
+        return (true, $"已转移给用户 {targetUserId}，原所有者保留共享访问");
+    }
+
+    /// <summary>按报表批量转移某用户的全部透视表视图（交接场景）。
+    /// 先 SELECT 出受影响 autoid，转移/共享/标记全部严格限定在这批 id上（防越权共享）；全部语句单事务。</summary>
+    public async Task<(bool Ok, int Count, string Msg)> TransferPivotViewsByReportAsync(long reportId, long fromUserId, long targetUserId)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+
+        var ids = (await conn.QueryAsync<long>(
+            "SELECT autoid FROM erp_rpt_pivot_view WHERE report_id = @ReportId AND user_id = @From",
+            new { ReportId = reportId, From = fromUserId }, tx)).ToList();
+        if (ids.Count == 0) return (false, 0, "来源用户在该报表下没有保存的透视格式");
+
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_pivot_view SET user_id = @Target, is_last = FALSE, updated_at = NOW() WHERE autoid = ANY(@Ids)",
+            new { Ids = ids, Target = targetUserId }, tx);
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_pivot_view SET is_last = FALSE WHERE report_id = @ReportId AND user_id = @Target",
+            new { ReportId = reportId, Target = targetUserId }, tx);
+        await conn.ExecuteAsync(
+            "UPDATE erp_rpt_pivot_view SET is_shared = TRUE WHERE autoid = ANY(@Ids)",
+            new { Ids = ids }, tx);
+        await conn.ExecuteAsync(
+            @"INSERT INTO erp_rpt_pivot_view_share (pivot_view_id, target_type, target_id)
+              SELECT autoid, 'user', @From FROM erp_rpt_pivot_view WHERE autoid = ANY(@Ids)
+              ON CONFLICT (pivot_view_id, target_type, target_id) DO NOTHING",
+            new { Ids = ids, From = fromUserId }, tx);
+        tx.Commit();
+        return (true, ids.Count, $"已转移 {ids.Count} 个透视格式");
+    }
 }

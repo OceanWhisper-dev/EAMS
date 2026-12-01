@@ -69,12 +69,13 @@
                 {{ formatDateTimeSafe(row.updatedAt) }}
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="160" fixed="right">
+            <el-table-column label="操作" width="200" fixed="right">
               <template #default="{ row }">
                 <div class="action-btns">
                   <el-button size="small" @click="handleViewReport(row)">查看</el-button>
                   <el-button v-if="row.canManage" size="small" @click="handleEditReport(row)" :disabled="row.isSystem">编辑</el-button>
                   <el-button v-if="row.canManage" size="small" @click="handleManagePermission(row)">权限</el-button>
+                  <el-button v-if="authStore.isAdmin" size="small" @click="handleTransfer(row)">格式转移</el-button>
                   <el-popconfirm v-if="row.canManage" title="确定删除？" @confirm="handleDeleteReport(row)">
                     <template #reference>
                       <el-button size="small" type="danger" :disabled="row.isSystem">删</el-button>
@@ -184,6 +185,58 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 格式转移对话框（仅管理员） -->
+    <el-dialog v-model="transferDialogVisible" :title="`格式转移 - ${transferReport?.title || ''}`" width="760px">
+      <div class="transfer-batch-bar">
+        <span>批量转移：</span>
+        <el-select v-model="transferFrom" placeholder="来源用户" style="width: 180px" filterable>
+          <el-option v-for="o in transferOwners" :key="`f${o.userId}`" :label="`${o.creatorName}（${o.count}）`" :value="o.userId" />
+        </el-select>
+        <span style="margin: 0 8px">→</span>
+        <el-select v-model="transferTarget" placeholder="目标用户" style="width: 180px" filterable>
+          <el-option v-for="u in targetOptions" :key="`t${u.id}`" :label="u.username" :value="u.id" />
+        </el-select>
+        <el-button type="primary" size="small" style="margin-left: 8px" :loading="transferSubmitting" @click="handleTransferBatch">
+          批量转移
+        </el-button>
+        <span class="transfer-hint">转移后原所有者保留共享访问</span>
+      </div>
+      <el-tabs>
+        <el-tab-pane :label="`表格格式（${allViews.tableViews.length}）`">
+          <el-table :data="allViews.tableViews" size="small" border max-height="240">
+            <el-table-column prop="viewName" label="格式名称" min-width="140" />
+            <el-table-column label="归属人" width="110">
+              <template #default="{ row }">{{ ownerName(row.userId, row.creatorName) }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="220">
+              <template #default="{ row }">
+                <el-select v-model="row._target" size="small" placeholder="选择目标用户" style="width: 160px" filterable>
+                  <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
+                </el-select>
+                <el-button size="small" type="primary" link :disabled="transferSubmitting" @click="handleTransferOne(row, 'table')">转移</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+        <el-tab-pane :label="`透视格式（${allViews.pivotViews.length}）`">
+          <el-table :data="allViews.pivotViews" size="small" border max-height="240">
+            <el-table-column prop="viewName" label="格式名称" min-width="140" />
+            <el-table-column label="归属人" width="110">
+              <template #default="{ row }">{{ ownerName(row.userId, row.creatorName) }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="220">
+              <template #default="{ row }">
+                <el-select v-model="row._target" size="small" placeholder="选择目标用户" style="width: 160px" filterable>
+                  <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
+                </el-select>
+                <el-button size="small" type="primary" link :disabled="transferSubmitting" @click="handleTransferOne(row, 'pivot')">转移</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+      </el-tabs>
+    </el-dialog>
   </div>
 </template>
 
@@ -191,9 +244,119 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { reportApi, type ReportCategory, type ReportDto } from '@/api/report'
+import { reportApi, type ReportCategory, type ReportDto, type ReportViewTransferItem } from '@/api/report'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { formatDateTimeSafe } from '@/utils/date'
+import { userApi } from '@/api/system'
+import { type ApiResult } from '@/utils/request'
+
+// ===== 格式转移（仅管理员） =====
+const transferDialogVisible = ref(false)
+const transferReport = ref<ReportDto | null>(null)
+const allViews = ref<{ tableViews: ReportViewTransferItem[]; pivotViews: ReportViewTransferItem[] }>({ tableViews: [], pivotViews: [] })
+const userOptions = ref<{ id: number; username: string }[]>([])
+const transferFrom = ref<number | null>(null)
+const transferTarget = ref<number | null>(null)
+const transferSubmitting = ref(false)
+
+type TransferItem = ReportViewTransferItem & { _target?: number }
+
+/** 当前归属人姓名：按 user_id 实时映射用户名；用户不在列表时回落创建人快照 */
+const ownerName = (userId: number, creatorName?: string) =>
+  userOptions.value.find(u => u.id === userId)?.username || creatorName || `用户${userId}`
+
+/** 目标用户候选：自动排除已选的来源用户，防止转给自己 */
+const targetOptions = computed(() => userOptions.value.filter(u => u.id !== transferFrom.value))
+
+const transferOwners = computed(() => {
+  const all = [...allViews.value.tableViews, ...allViews.value.pivotViews]
+  const map = new Map<number, { count: number; sampleCreator: string }>()
+  all.forEach(v => {
+    const e = map.get(v.userId) || { count: 0, sampleCreator: v.creatorName }
+    e.count++
+    map.set(v.userId, e)
+  })
+  return Array.from(map.entries()).map(([userId, e]) => ({
+    userId,
+    creatorName: ownerName(userId, e.sampleCreator),
+    count: e.count
+  }))
+})
+
+async function handleTransfer(row: ReportDto) {
+  transferReport.value = row
+  transferDialogVisible.value = true
+  transferFrom.value = null
+  transferTarget.value = null
+  try {
+    const [views, users] = await Promise.all([reportApi.getAllViewsForTransfer(row.id), userApi.getAll()])
+    // id 归一化为 number：实体序列化可能得到字符串 id，严格比较/排除过滤会全部失效
+    userOptions.value = ((users.data ?? []) as any[]).map(u => ({ id: Number(u.id), username: u.username ?? u.userName ?? `用户${u.id}` }))
+    allViews.value = views.data ?? { tableViews: [], pivotViews: [] }
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '加载失败')
+  }
+}
+
+async function refreshViews() {
+  if (!transferReport.value) return
+  const views = await reportApi.getAllViewsForTransfer(transferReport.value.id)
+  allViews.value = views.data ?? { tableViews: [], pivotViews: [] }
+}
+
+async function handleTransferOne(row: TransferItem, type: 'table' | 'pivot') {
+  if (!row._target) {
+    ElMessage.warning('请先选择目标用户')
+    return
+  }
+  transferSubmitting.value = true
+  try {
+    const res = type === 'table'
+      ? await reportApi.transferTableView(row.autoid, row._target)
+      : await reportApi.transferPivotView(row.autoid, row._target)
+    ElMessage.success((res as any).message || '已转移')
+    await refreshViews()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '转移失败')
+  } finally {
+    transferSubmitting.value = false
+  }
+}
+
+async function handleTransferBatch() {
+  if (!transferReport.value || !transferFrom.value || !transferTarget.value) {
+    ElMessage.warning('请选择来源用户与目标用户')
+    return
+  }
+  if (transferFrom.value === transferTarget.value) {
+    ElMessage.warning('目标用户不能与来源用户相同')
+    return
+  }
+  // 按来源用户实际拥有的类型发请求：空类型不发（避免"没有保存的 X 格式"的 400 干扰）
+  const rid = transferReport.value.id
+  const hasTable = allViews.value.tableViews.some(v => v.userId === transferFrom.value)
+  const hasPivot = allViews.value.pivotViews.some(v => v.userId === transferFrom.value)
+  if (!hasTable && !hasPivot) {
+    ElMessage.warning('来源用户在该报表下没有保存的格式')
+    return
+  }
+
+  transferSubmitting.value = true
+  try {
+    const payload = { fromUserId: transferFrom.value, targetUserId: transferTarget.value }
+    const reqs: Promise<ApiResult>[] = []
+    if (hasTable) reqs.push(reportApi.transferTableViewsBatch(rid, payload))
+    if (hasPivot) reqs.push(reportApi.transferPivotViewsBatch(rid, payload))
+    const results = await Promise.all(reqs)
+    const msgs = results.map(r => (r as any).message).filter(Boolean)
+    ElMessage.success(msgs.join('；') || '批量转移完成')
+    await refreshViews()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '批量转移失败')
+  } finally {
+    transferSubmitting.value = false
+  }
+}
 import { PERM } from '@/permissions'
 
 const router = useRouter()

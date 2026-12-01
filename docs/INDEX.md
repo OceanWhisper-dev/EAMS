@@ -1,6 +1,6 @@
 # EAMS2026 文档地图
 
-> 最后更新：2026-10-17 | 项目版本：v0.8.26290.08012 | 代码分析基准：2026-10-16
+> 最后更新：2026-10-17 | 项目版本：v0.9.26325.002 | 代码分析基准：2026-10-16
 
 ---
 
@@ -22,6 +22,8 @@
 | 查某个 API 的路由和参数 | [`01-developer/04-api-routes.md`](01-developer/04-api-routes.md) |
 | 看发货签回/送货报表的设计 | [`01-developer/14-signback-send-delivery-report-design.md`](01-developer/14-signback-send-delivery-report-design.md) |
 | 看 U8 EAI 数据交换（EAIExchange Web 化）的设计 | [`01-developer/15-eai-exchange-design.md`](01-developer/15-eai-exchange-design.md) |
+| 看统一通知/告警框架（来电弹屏/打印后修改告警）的设计 | [`01-developer/16-notify-framework-design.md`](01-developer/16-notify-framework-design.md) |
+| 通知/告警框架独立文档集（设计/配置/部署/操作/维护） | [`notify/README.md`](notify/README.md) |
 | 看数据库表结构 | [`01-developer/03-entity-schema.md`](01-developer/03-entity-schema.md) |
 | 部署到新服务器 | [`02-deployer/_entry.md`](02-deployer/_entry.md) |
 | 备份数据库 | [`03-operator/01-backup-restore.md`](03-operator/01-backup-restore.md) |

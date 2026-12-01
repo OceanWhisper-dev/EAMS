@@ -104,7 +104,7 @@ public class DatabaseBackupExecutor : IBackupExecutor
 
             var stdoutTask = proc.StandardOutput.ReadToEndAsync();
             var stderrTask = proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
+            await WaitForLocalExitAsync(proc);
             var stderr = await stderrTask;
             _ = await stdoutTask;
 
@@ -263,7 +263,7 @@ public class DatabaseBackupExecutor : IBackupExecutor
             if (proc == null) throw new InvalidOperationException("无法启动 pg_restore 进程");
 
             var stderrTask = proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
+            await WaitForLocalExitAsync(proc);
             var stderr = await stderrTask;
 
             if (proc.ExitCode == 0)
@@ -332,7 +332,7 @@ public class DatabaseBackupExecutor : IBackupExecutor
             if (proc == null) { result.Valid = false; result.Objects.Add("无法启动 pg_restore"); return result; }
             var stdoutTask = proc.StandardOutput.ReadToEndAsync();
             var stderrTask = proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
+            await WaitForLocalExitAsync(proc);
             var stdout = await stdoutTask;
             var stderr = await stderrTask;
 
@@ -448,7 +448,7 @@ public class DatabaseBackupExecutor : IBackupExecutor
             if (proc == null) throw new InvalidOperationException("无法启动 pg_restore 进程");
 
             var stderrTask = proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
+            await WaitForLocalExitAsync(proc);
             var stderr = await stderrTask;
 
             if (proc.ExitCode == 0)
@@ -754,6 +754,26 @@ public class DatabaseBackupExecutor : IBackupExecutor
             return (-1, "", "远程命令执行超时（60 分钟）");
         }
         return (proc.ExitCode, await stdoutTask, await stderrTask);
+    }
+
+    /// <summary>
+    /// 等待本地 pg 进程退出（P1-1 修复）：60 分钟超时后 Kill 整个进程树，防止进程挂起
+    /// 导致静态 <c>BackupLock</c> 被永久持有（与远程执行路径的超时策略一致）。
+    /// 超时以 OperationCanceledException 上抛，由调用方记录失败。
+    /// </summary>
+    private static async Task WaitForLocalExitAsync(Process proc)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(60));
+        try
+        {
+            await proc.WaitForExitAsync(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            try { proc.Kill(true); } catch { /* 已退出 */ }
+            await proc.WaitForExitAsync();
+            throw;
+        }
     }
 
     /// <summary>scp 推送本地文件到远程（上传备份用）；本地路径可能含空格，用 ArgumentList 安全传递</summary>

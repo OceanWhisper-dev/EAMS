@@ -548,7 +548,9 @@ td.left { text-align: left; white-space: normal; word-break: break-all; }
 <script>
   window.onload = function () {
     window.print();
-    window.close();
+    // 打印对话框关闭后再关窗：同步 window.close() 会在对话框弹出前把窗口关掉（闪一下、打印不触发）
+    window.onafterprint = function () { window.close(); };
+    setTimeout(function () { window.close(); }, 3000);
   }
 <\/script>
 </body>

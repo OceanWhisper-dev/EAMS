@@ -125,7 +125,7 @@ public partial class TaxInvoiceService : ITaxInvoiceService
     private static Dictionary<string, List<string>> BzErp(string bz)
     {
         var erp = new Dictionary<string, List<string>>();
-        var matches = BzErpRegex().Matches(bz.ToUpper());
+        var matches = BzErpRegex().Matches(bz.ToUpperInvariant());
         foreach (Match s in matches)
         {
             var dlcodes = s.Value;
@@ -144,7 +144,7 @@ public partial class TaxInvoiceService : ITaxInvoiceService
     private static Dictionary<string, List<string>> BzTax(string bz)
     {
         var tax = new Dictionary<string, List<string>>();
-        var matches = BzTaxRegex().Matches(bz.ToUpper());
+        var matches = BzTaxRegex().Matches(bz.ToUpperInvariant());
         foreach (Match s in matches)
         {
             var sdphm = s.Groups[1].Value;
@@ -367,20 +367,30 @@ public partial class TaxInvoiceService : ITaxInvoiceService
                                 VdVerificationQuantity = dls.IQuantity
                             }).ToList());
 
-                            // 回写ERP发货单：税票号追加到cdefine12（写失败已由 SafeErpWriteAsync 抛异常，不再静默）
-                            var erpFphm = string.IsNullOrEmpty(dl.CDefine12) ? string.Empty : dl.CDefine12;
-                            var newTaxNo = erpFphm.Contains(taxFphm) ? erpFphm :
-                                string.IsNullOrEmpty(erpFphm) ? taxFphm : erpFphm + "," + taxFphm;
-                            var taxNoWritten = await _erpRepo.UpdateDispatchTaxNoAsync(dl.Dlid, newTaxNo);
-                            if (!taxNoWritten)
-                                throw new InvalidOperationException($"自动核销写入 ERP 发货单税票号失败（影响 0 行）: dlid={dl.Dlid}");
-
-                            // 回写ERP发货单明细：验证金额/数量到cdefine26/27
-                            foreach (var dls in dl.Details)
+                            try
                             {
-                                var written = await _erpRepo.UpdateDispatchDetailVerificationAsync(dls.IDLsID, dls.IQuantity, dls.ISum);
-                                if (!written)
-                                    throw new InvalidOperationException($"自动核销写入 ERP 发货单明细失败（影响 0 行）: idlsid={dls.IDLsID}");
+                                // 回写ERP发货单：税票号追加到cdefine12（写失败已由 SafeErpWriteAsync 抛异常，不再静默）
+                                var erpFphm = string.IsNullOrEmpty(dl.CDefine12) ? string.Empty : dl.CDefine12;
+                                var newTaxNo = erpFphm.Contains(taxFphm) ? erpFphm :
+                                    string.IsNullOrEmpty(erpFphm) ? taxFphm : erpFphm + "," + taxFphm;
+                                var taxNoWritten = await _erpRepo.UpdateDispatchTaxNoAsync(dl.Dlid, newTaxNo);
+                                if (!taxNoWritten)
+                                    throw new InvalidOperationException($"自动核销写入 ERP 发货单税票号失败（影响 0 行）: dlid={dl.Dlid}");
+
+                                // 回写ERP发货单明细：验证金额/数量到cdefine26/27
+                                foreach (var dls in dl.Details)
+                                {
+                                    var written = await _erpRepo.UpdateDispatchDetailVerificationAsync(dls.IDLsID, dls.IQuantity, dls.ISum);
+                                    if (!written)
+                                        throw new InvalidOperationException($"自动核销写入 ERP 发货单明细失败（影响 0 行）: idlsid={dls.IDLsID}");
+                                }
+                            }
+                            catch
+                            {
+                                // P1-3 补偿：U8 回写失败时删除本条刚写入的 PG 核销审计，避免孤儿审计记录；
+                                // 异常继续上抛中止本次自动核销（已成功条目两侧一致，保留）
+                                await _taxRepo.DeleteVerificationAsync(taxId, dl.Dlid, "F");
+                                throw;
                             }
                             verifiedTargets.Add((dl.Dlid, "F"));
                         }

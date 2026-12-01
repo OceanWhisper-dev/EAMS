@@ -168,7 +168,7 @@ public class ReportController : BaseController
         {
             var data = await _reportService.ExportReportAsync(id, request, GetUserId());
             var fileName = $"report_{id}.{request.Format}";
-            var contentType = request.Format.ToLower() switch
+            var contentType = request.Format.ToLowerInvariant() switch
             {
                 "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 "csv" => "text/csv",
@@ -503,6 +503,83 @@ public class ReportController : BaseController
         catch (Exception ex)
         {
             return Fail($"导入失败: {ex.Message}");
+        }
+    }
+
+    // ========== 视图所有权转移（仅管理员） ==========
+
+    /// <summary>查询报表下全部保存视图（表格+透视，转移管理用）</summary>
+    [HttpGet("{id}/all-views")]
+    public async Task<IActionResult> GetAllViewsForTransfer(long id)
+    {
+        try
+        {
+            var data = await _reportService.GetAllViewsForTransferAsync(id, GetUserId());
+            return Success(data);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { success = false, message = ex.Message });
+        }
+    }
+
+    /// <summary>转移单个表格视图所有权（原所有者自动获得共享访问）</summary>
+    [HttpPut("table-views/{viewId}/transfer")]
+    public async Task<IActionResult> TransferTableView(long viewId, [FromBody] TransferViewRequest request)
+    {
+        try
+        {
+            var (ok, msg) = await _reportService.TransferTableViewAsync(viewId, request.TargetUserId, GetUserId());
+            return ok ? Success(null, msg) : Fail(msg);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { success = false, message = ex.Message });
+        }
+    }
+
+    /// <summary>转移单个透视表视图所有权（原所有者自动获得共享访问）</summary>
+    [HttpPut("pivots/{pivotViewId}/transfer")]
+    public async Task<IActionResult> TransferPivotView(long pivotViewId, [FromBody] TransferViewRequest request)
+    {
+        try
+        {
+            var (ok, msg) = await _reportService.TransferPivotViewAsync(pivotViewId, request.TargetUserId, GetUserId());
+            return ok ? Success(null, msg) : Fail(msg);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { success = false, message = ex.Message });
+        }
+    }
+
+    /// <summary>按报表批量转移表格视图所有权（来源用户 → 目标用户）</summary>
+    [HttpPut("{id}/table-views-transfer")]
+    public async Task<IActionResult> TransferTableViewsBatch(long id, [FromBody] TransferViewsBatchRequest request)
+    {
+        try
+        {
+            var (ok, msg) = await _reportService.TransferTableViewsByReportAsync(id, request.FromUserId, request.TargetUserId, GetUserId());
+            return ok ? Success(null, msg) : Fail(msg);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { success = false, message = ex.Message });
+        }
+    }
+
+    /// <summary>按报表批量转移透视表视图所有权（来源用户 → 目标用户）</summary>
+    [HttpPut("{id}/pivot-views-transfer")]
+    public async Task<IActionResult> TransferPivotViewsBatch(long id, [FromBody] TransferViewsBatchRequest request)
+    {
+        try
+        {
+            var (ok, msg) = await _reportService.TransferPivotViewsByReportAsync(id, request.FromUserId, request.TargetUserId, GetUserId());
+            return ok ? Success(null, msg) : Fail(msg);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { success = false, message = ex.Message });
         }
     }
 }

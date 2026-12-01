@@ -1,6 +1,6 @@
 # 数据库实体定义
 
-> 属于：01-developer | 类型：version-locked | 文档版本：v0.8.26290.08012
+> 属于：01-developer | 类型：version-locked | 文档版本：v0.9.26325.002
 
 ---
 
@@ -210,6 +210,16 @@
 
 > 迁移自原 WinForms appdata.LogisticsOperator（appdata 不纳入版本管理，本地维护）。DDL 见 `Migrations/schema/dispatch_signback_schema.sql`；菜单/权限种子见 `Migrations/basedata/dispatch_signback_data.sql`（erp_dispatch 叶子菜单 + 5 个页面内 Tab 权限码 + 送货人字典并列菜单）。
 > 同版本新增报表种子（写入 `erp_rpt_report` 等表，非新表）：当日送货汇总表 id=50001、当日送货明细 id=50002——数据源为 U8 视图 `dflview_customReport_baseShipReport` / `dflview_customReport_sendDetails`，见 `Migrations/basedata/ship_summary_report_data.sql` / `ship_detail_report_data.sql`。
+
+### EAI 数据交换表（`eai_*` 前缀）🆕 v0.9.26325.002
+
+| 表名 | 说明 |
+|------|------|
+| eai_filter | EAI 查询条件（隔离键 acc_id+vouch_name；filter_where_script 为 SQL 脚本模式，与逐条条件互斥） |
+| eai_replace | EAI 值替换规则（来源节点/正则/整值（源值=\*）/文本 四种，按 repl_index 排序执行；替换节点/源值/目标值必填，来源节点模式除外） |
+| eai_log | EAI 交换日志（请求/响应 XML 全文留痕，支持回放重导） |
+
+> 迁移自 WinForms 工具 EAIExchange_0.3 的 SQL 库 EAIExchange（Filter/Replace/Log 三表；原 Vouch 表不迁移——单据目录每次从 U8 元数据库 UFMeta_{账套} 动态读取）。DDL 见 `Migrations/schema/eai_schema.sql`；菜单/权限种子见 `Migrations/basedata/eai_data.sql`（erp_eai 叶子菜单 + query/import/config 按钮码）。
 
 > **表名前缀说明（v0.6 整理）**：系统管理表实际表名带 `sys_` 前缀且为复数（`sys_departments`、`sys_employees`、`sys_users`、`sys_roles`、`sys_permissions`、`sys_role_permissions`、`sys_user_roles`、`sys_dict_types`、`sys_dict_items`、`sys_messages`、`sys_operation_logs`、`sys_data_permission_rules`）；考勤表为复数（`attendance_day_types` 等）。上文为阅读方便省略前缀，以 `src/EAMS2026.Infrastructure/Migrations/schema/*.sql` 中的实际 DDL 为准。
 

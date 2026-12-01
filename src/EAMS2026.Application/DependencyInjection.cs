@@ -53,10 +53,12 @@ public static class DependencyInjection
     public static IServiceCollection AddErpApplication(this IServiceCollection services)
     {
         services.AddScoped<IVouchModifyService, VouchModifyService>();
+        services.AddScoped<IPhoneCallService, PhoneCallService>();
         services.AddScoped<IDelDispatchGuardService, DelDispatchGuardService>();
         services.AddScoped<ITaxInvoiceService, TaxInvoiceService>();
         services.AddScoped<ITaxBatchInvoiceService, TaxBatchInvoiceService>();
         services.AddScoped<IDispatchSignbackService, DispatchSignbackService>();
+        services.AddScoped<IEaiExchangeService, EaiExchangeService>();
         return services;
     }
 

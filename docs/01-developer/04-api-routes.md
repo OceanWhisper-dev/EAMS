@@ -1,6 +1,6 @@
 # API 路由表
 
-> 属于：01-developer | 类型：version-locked | 文档版本：v0.8.26290.08012
+> 属于：01-developer | 类型：version-locked | 文档版本：v0.9.26325.002
 
 ---
 
@@ -94,6 +94,8 @@
 
 基础路径：`/api/erp/vouch-modify`
 
+五个 PUT 修改端点（order/customer、dispatch/customer、dispatch/date 及两个批量端点）修改成功后同步写 U8 单据 `cmodifier` = 当前登录姓名-EAMS（如 `邓松涛-EAMS`；姓名取 JWT `employee_name` claim，空时回落 `EAMS`）。
+
 | 方法 | 路径 | 说明 | 权限 |
 |------|------|------|------|
 | GET | /api/erp/vouch-modify/orders | 查询销售订单 | erp-vouchmodify |
@@ -139,6 +141,16 @@
 | POST | /api/erp/reports/pivot-views | 保存透视表视图 | erp-report |
 | GET | /api/erp/reports/table-views | 表格视图列表 | erp-report |
 | POST | /api/erp/reports/table-views | 保存表格视图 | erp-report |
+
+以下四个转移端点仅超级管理员（role_id=1）：转移 = 改视图 `user_id`；目标用户同报表旧 `is_last` 清零；`created_by_name` 保留原创建人溯源；原所有者自动写入共享表（保留共享访问）。
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/erp/reports/{id}/all-views | 查询报表下全部保存视图（表格+透视，转移管理用） | 超级管理员 |
+| PUT | /api/erp/reports/table-views/{viewId}/transfer | 转移单个表格视图所有权 | 超级管理员 |
+| PUT | /api/erp/reports/pivots/{pivotViewId}/transfer | 转移单个透视表视图所有权 | 超级管理员 |
+| PUT | /api/erp/reports/{id}/table-views-transfer | 按报表批量转移表格视图（body: fromUserId/targetUserId） | 超级管理员 |
+| PUT | /api/erp/reports/{id}/pivot-views-transfer | 按报表批量转移透视表视图（body: fromUserId/targetUserId） | 超级管理员 |
 
 ## ERP 设置模块
 
@@ -221,6 +233,26 @@
 | PUT | /api/erp/dispatch-signback/operators | 更新送货人 | erp_dispatch:operator |
 | DELETE | /api/erp/dispatch-signback/operators/{id} | 软删除送货人 | erp_dispatch:operator |
 
+## ERP EAI 数据交换模块 🆕 v0.9.26325.002
+
+基础路径：`/api/erp/eai`（Web 化迁移自 EAIExchange_0.3；UFMeta 元数据驱动，单据目录/字段映射免维护）
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/erp/eai/sender-accounts | EAI 外部账套列表（当前 ERP 年度库 EAI_SenderAccount） | erp_eai |
+| GET | /api/erp/eai/vouchs | 单据目录（UFMeta_{账套}.EAI_Operation(DIR)） | erp_eai |
+| GET | /api/erp/eai/nodes | 节点字段映射（EAI_RsXml('{vouch}XmlRS')） | erp_eai |
+| GET | /api/erp/eai/filters | 逐条查询条件 | erp_eai:config |
+| POST | /api/erp/eai/filters | 查询条件整表保存（更新带 id/新增 id=0/删除未提交行） | erp_eai:config |
+| GET | /api/erp/eai/where-script | SQL 脚本条件（单条） | erp_eai:config |
+| POST | /api/erp/eai/where-script | 脚本条件保存（空=清除；与逐条条件互斥生效） | erp_eai:config |
+| GET | /api/erp/eai/replaces | 值替换规则 | erp_eai:config |
+| POST | /api/erp/eai/replaces | 替换规则整表保存 | erp_eai:config |
+| POST | /api/erp/eai/query-test | 查询测试（返回请求/响应 XML 全文，已应用替换规则） | erp_eai:query |
+| POST | /api/erp/eai/import-test | 导入测试（Add/Edit/Delete 直接写 U8 单据，前端二次确认） | erp_eai:import |
+| GET | /api/erp/eai/logs | 交换日志分页（日期/单据/操作/关键字） | erp_eai |
+| GET | /api/erp/eai/logs/{id} | 日志详情（请求/响应全文，回放重导用） | erp_eai |
+
 ## OA审批/签呈模块
 
 基础路径：`/api/oa/sign-forms`
@@ -294,6 +326,39 @@
 | GET | /api/system/config | 所有系统配置 |
 | PUT | /api/system/config/{key} | 更新配置项 |
 | POST | /api/oa/sign-forms/reset-default-templates | 一键恢复默认模板 |
+
+## 通知路由配置管理模块 🆕（通知框架 P5）
+
+【通知模块独立分割标志】控制器 `Controllers/Notify/`，仓储 `INotifyRouteAdminRepository`，前端 `views/notify/`——仅服务 notify_route_* 配置表，将来随通知模块整体独立部署。
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /api/notify/admin/routes/extension | 分机路由列表（phone.ring：分机→机器/工号） | notify:route:view |
+| POST | /api/notify/admin/routes/extension | 新增/更新分机路由（upsert） | notify:route:manage |
+| POST | /api/notify/admin/routes/extension/toggle | 启用/停用分机路由 | notify:route:manage |
+| DELETE | /api/notify/admin/routes/extension/{extension} | 删除分机路由 | notify:route:manage |
+| GET | /api/notify/admin/routes/event | 事件路由列表（事件类型→接收工号+渠道） | notify:route:view |
+| POST | /api/notify/admin/routes/event | 新增/更新事件路由 | notify:route:manage |
+| POST | /api/notify/admin/routes/event/toggle | 启用/停用事件路由 | notify:route:manage |
+| DELETE | /api/notify/admin/routes/event/{id} | 删除事件路由 | notify:route:manage |
+
+页面：`/notify/routes`（菜单"通知路由配置"，种子见 basedata/notify_data.sql）。
+权限码注册：`ModulePermissionCodes.Notify`；Policy 注册同其他模块（Program.cs 统一循环）。
+
+## 来电聚合页模块 🆕（通知框架 P2 扩展，2026-10-31）
+
+客户端来电弹窗点击直达 `/phone/call?phone=xxx`（PbxTcpAdapter 的 ClickUrl）。登录即可访问，无单独权限点（来电页面向所有接听人员）。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | /api/notify/phone-call | 按来电号码查询（号码簿优先 → 客户档案电话尾 8 位，兼容单字段多号码混合格式；返回客户/关联客户/订单与发货单(行级，客户组，本月全量、不足 10 张按日期降序补足至 10 张)/**最近来电 LastCall(时间/号码/接听人/结果/关联备注)**/备注/号码簿条目） |
+| GET | /api/notify/phone-call/history | 该号码以往来电信息（新→旧，默认 30 条上限 100；ring 呼入 + outbound 呼出，含方向/接听人(分机+工号)/结果/时长/录音；外线号=数字串包含尾 8 位、内部号=分机精确） |
+| GET | /api/notify/phone-call/customers | 客户搜索（号码簿绑定用：编码/名称/简称） |
+| POST | /api/notify/phone-call/directory | 号码簿：绑定来电号码↔客户（幂等） |
+| DELETE | /api/notify/phone-call/directory/{id} | 号码簿：解绑 |
+| POST | /api/notify/phone-call/notes | 来电备注：新增（客户自动带出，30 分钟窗口内来电事件自动关联） |
+
+PG 表：`phone_directory` / `phone_call_note`（Migrations/schema/phone_call_schema.sql；设计见 16-notify-impl-notes.md §9）。
 
 ## SignalR Hub
 

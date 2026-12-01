@@ -9,7 +9,7 @@
 ```json
 {
   "EAMS": {
-    "Version": "v0.8.26290.08012",
+    "Version": "v0.9.26325.002",
     "BuildDate": "2026-10-17"
   },
   "Serilog": { /* 日志配置 */ },
@@ -206,14 +206,14 @@ ls -ld /db/pgdata /db/pgdata/.ssh 2>/dev/null
 在 LXC 内创建密钥文件（建议权限 600，属主为运行服务的用户）：
 
 ```bash
-sudo mkdir -p /etc/eams
-sudo tee /etc/eams/eams-api.env > /dev/null <<'EOF'
+# 与生产现行一致：/etc/eams-api.env（服务名 eams-api 对应，勿用旧路径 /etc/eams/eams-api.env）
+sudo tee /etc/eams-api.env > /dev/null <<'EOF'
 # EAMS API 敏感配置（勿提交 git，权限 600）
 Jwt__SecretKey=你的32位以上随机密钥
 DingTalk__AppKey=你的钉钉AppKey
 DingTalk__AppSecret=你的钉钉AppSecret
 EOF
-sudo chmod 600 /etc/eams/eams-api.env
+sudo chmod 600 /etc/eams-api.env
 ```
 
 修改 systemd 服务单元，让 API 进程读取该文件：
@@ -222,7 +222,7 @@ sudo chmod 600 /etc/eams/eams-api.env
 # /etc/systemd/system/eams-api.service
 [Service]
 User=www-data          # 按实际运行用户调整
-EnvironmentFile=/etc/eams/eams-api.env
+EnvironmentFile=/etc/eams-api.env
 ExecStart=/usr/bin/dotnet /opt/eams/publish/api/EAMS2026.Api.dll
 # ...其余指令保持
 ```

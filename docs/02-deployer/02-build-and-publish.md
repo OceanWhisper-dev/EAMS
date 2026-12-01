@@ -1,6 +1,6 @@
 # 构建与发布
 
-> 属于：02-deployer | 类型：version-locked | 文档版本：v0.8.26290.08012
+> 属于：02-deployer | 类型：version-locked | 文档版本：v0.9.26325.002
 
 ---
 

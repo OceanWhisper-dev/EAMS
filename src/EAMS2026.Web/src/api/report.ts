@@ -348,6 +348,28 @@ export const reportApi = {
   /** 移除共享目标 */
   removeTableViewShare(viewId: number, shareId: number): Promise<ApiResult> {
     return api.delete(`/erp/reports/table-views/${viewId}/shares/${shareId}`)
+  },
+
+  // ===== 视图所有权转移（仅管理员） =====
+  /** 查询报表下全部保存视图（表格+透视，转移管理用） */
+  getAllViewsForTransfer(reportId: number): Promise<ApiResult<ReportAllViewsDto>> {
+    return api.get(`/erp/reports/${reportId}/all-views`)
+  },
+  /** 转移单个表格视图所有权（原所有者自动获得共享访问） */
+  transferTableView(viewId: number, targetUserId: number): Promise<ApiResult> {
+    return api.put(`/erp/reports/table-views/${viewId}/transfer`, { targetUserId })
+  },
+  /** 转移单个透视表视图所有权 */
+  transferPivotView(pivotViewId: number, targetUserId: number): Promise<ApiResult> {
+    return api.put(`/erp/reports/pivots/${pivotViewId}/transfer`, { targetUserId })
+  },
+  /** 按报表批量转移表格视图所有权（来源用户 → 目标用户） */
+  transferTableViewsBatch(reportId: number, data: { fromUserId: number; targetUserId: number }): Promise<ApiResult> {
+    return api.put(`/erp/reports/${reportId}/table-views-transfer`, data)
+  },
+  /** 按报表批量转移透视表视图所有权（来源用户 → 目标用户） */
+  transferPivotViewsBatch(reportId: number, data: { fromUserId: number; targetUserId: number }): Promise<ApiResult> {
+    return api.put(`/erp/reports/${reportId}/pivot-views-transfer`, data)
   }
 }
 
@@ -387,6 +409,22 @@ export interface PivotViewShareDto {
 export interface PivotViewShareTargetRequest {
   targetType: string
   targetId: number
+}
+
+// ===== 视图所有权转移 =====
+
+export interface ReportViewTransferItem {
+  autoid: number
+  viewName: string
+  userId: number
+  creatorName: string
+  isLast: boolean
+  isShared: boolean
+}
+
+export interface ReportAllViewsDto {
+  tableViews: ReportViewTransferItem[]
+  pivotViews: ReportViewTransferItem[]
 }
 
 // ===== 数据表视图配置 =====

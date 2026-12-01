@@ -26,8 +26,8 @@ public interface IVouchModifyRepository
     /// <summary>按ID查询发货单编码 (cDLCode)</summary>
     Task<string?> GetDispatchCodeAsync(int dlid);
 
-    /// <summary>修改订单客户</summary>
-    Task<bool> UpdateOrderCustomerAsync(int soid, string newCusCode, string newCusName);
+    /// <summary>修改订单客户（同步写 cmodifier=登录姓名-EAMS）</summary>
+    Task<bool> UpdateOrderCustomerAsync(int soid, string newCusCode, string newCusName, string modifier);
 
     /// <summary>
     /// 修改订单客户并同步修改关联发货单客户（B-R2 修复：同一 U8 SQL Server 事务内执行）。
@@ -36,13 +36,13 @@ public interface IVouchModifyRepository
     /// </summary>
     /// <returns>(订单是否成功, 跳过的发货单ID(已审核), 失败的发货单ID)</returns>
     Task<(bool OrderSuccess, List<int> SkippedDispatchIds, List<int> FailedDispatchIds)>
-        UpdateOrderCustomerWithDispatchesAsync(int soid, string newCusCode, string newCusName, IEnumerable<int> dispatchIds);
+        UpdateOrderCustomerWithDispatchesAsync(int soid, string newCusCode, string newCusName, IEnumerable<int> dispatchIds, string modifier);
 
-    /// <summary>修改发货单客户</summary>
-    Task<bool> UpdateDispatchCustomerAsync(int dlid, string newCusCode, string newCusName);
+    /// <summary>修改发货单客户（同步写 cmodifier=登录姓名-EAMS）</summary>
+    Task<bool> UpdateDispatchCustomerAsync(int dlid, string newCusCode, string newCusName, string modifier);
 
-    /// <summary>修改单笔发货单日期</summary>
-    Task<bool> UpdateDispatchDateAsync(int dlid, DateTime newDate);
+    /// <summary>修改单笔发货单日期（同步写 cmodifier=登录姓名-EAMS）</summary>
+    Task<bool> UpdateDispatchDateAsync(int dlid, DateTime newDate, string modifier);
 
     /// <summary>客户参照</summary>
     Task<CustomerRefDto?> GetCustomerReferenceAsync(string code);

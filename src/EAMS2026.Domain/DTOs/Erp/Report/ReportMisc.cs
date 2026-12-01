@@ -275,3 +275,41 @@ public class TableViewShareRequest
     [Range(1, long.MaxValue, ErrorMessage = "共享目标ID无效")]
     public long TargetId { get; set; }
 }
+
+/// <summary>
+/// 报表视图所有权转移请求（仅管理员）
+/// </summary>
+public class TransferViewRequest
+{
+    [Range(1, long.MaxValue, ErrorMessage = "目标用户ID无效")]
+    public long TargetUserId { get; set; }
+}
+
+/// <summary>
+/// 报表视图批量所有权转移请求（按报表 + 来源用户 → 目标用户）
+/// </summary>
+public class TransferViewsBatchRequest
+{
+    [Range(1, long.MaxValue, ErrorMessage = "来源用户ID无效")]
+    public long FromUserId { get; set; }
+    [Range(1, long.MaxValue, ErrorMessage = "目标用户ID无效")]
+    public long TargetUserId { get; set; }
+}
+
+/// <summary>报表保存视图转移条目（管理员转移用）</summary>
+public class ReportViewTransferItem
+{
+    public long Autoid { get; set; }
+    public string ViewName { get; set; } = string.Empty;
+    public long UserId { get; set; }
+    public string CreatorName { get; set; } = string.Empty;
+    public bool IsLast { get; set; }
+    public bool IsShared { get; set; }
+}
+
+/// <summary>报表全部保存视图（表格 + 透视，管理员转移用）</summary>
+public class ReportAllViewsDto
+{
+    public List<ReportViewTransferItem> TableViews { get; set; } = new();
+    public List<ReportViewTransferItem> PivotViews { get; set; } = new();
+}

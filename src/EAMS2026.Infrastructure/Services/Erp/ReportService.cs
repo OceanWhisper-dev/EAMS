@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Odbc;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -18,7 +19,7 @@ using Npgsql;
 
 namespace EAMS2026.Infrastructure.Services.Erp;
 
-public class ReportService : IReportService
+public partial class ReportService : IReportService
 {
     // 报表 SQL/存储过程执行超时（秒）。按业务要求设较长：部分报表先计算再出结果，
     // 等待时间较长；默认 600 秒（10 分钟），超时由 Dapper commandTimeout 控制并抛异常给前端。
@@ -423,7 +424,7 @@ public class ReportService : IReportService
         _logger.LogInformation("[ExportReportAsync] 权限过滤后: {RowCount} 行, {ColCount} 列",
             result.Rows.Count, result.Columns.Count);
 
-        var exportData = request.Format.ToLower() switch
+        var exportData = request.Format.ToLowerInvariant() switch
         {
             "xlsx" => _excelService.ExportToExcel(result.Columns, result.Rows),
             "csv" => ExportToCsv(result.Columns, result.Rows),
@@ -699,6 +700,10 @@ public class ReportService : IReportService
         // FreeTDS + SQL Server 2005: ODBC 参数绑定机制存在严重兼容性问题，
         // DateTime 和字符串参数均无法正确传递。解决方案：将所有参数内联到 SQL 中，
         // 完全绕过 ODBC 参数绑定。
+        // 安全设计（P1-5 加固，勿改回参数绑定）：转义唯一出口集中在此 switch——
+        // ① 字符串值经单引号 '' 转义（T-SQL 不处理反斜杠转义，'' 转义已充分）；
+        // ② "疑似日期"字符串改写为 {ts} 字面量时用 InvariantCulture 解析，
+        //    避免服务器区域性差异导致语义意外；③ 键名仅用于字面量匹配不进入 SQL。
         var odbcInlineKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (conn is OdbcCompatibleConnection && normalizedParams.Count > 0)
         {
@@ -712,10 +717,10 @@ public class ReportService : IReportService
                     {
                         DateTime dtVal => $"{{ts '{dtVal:yyyy-MM-dd HH:mm:ss}'}}",
                         null => "NULL",
-                        string s when DateTime.TryParse(s, out var parsed) => $"{{ts '{parsed:yyyy-MM-dd HH:mm:ss}'}}",
+                        string s when DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) => $"{{ts '{parsed:yyyy-MM-dd HH:mm:ss}'}}",
                         string s => $"'{s.Replace("'", "''")}'",
                         int or long or short or byte => kv.Value.ToString()!,
-                        float or double or decimal => ((double)Convert.ChangeType(kv.Value, typeof(double))).ToString("G"),
+                        float or double or decimal => ((double)Convert.ChangeType(kv.Value, typeof(double))).ToString("G", CultureInfo.InvariantCulture),
                         bool b => b ? "1" : "0",
                         _ => $"'{kv.Value?.ToString()?.Replace("'", "''") ?? ""}'"
                     };
@@ -1325,7 +1330,7 @@ public class ReportService : IReportService
             var field = filter.FieldName;
 
             // 字段名校验：仅允许字母、数字、下划线、点号（防止 SQL 注入）
-            if (!SafeFieldNameRegex.IsMatch(field))
+            if (!SafeFieldNameRegex().IsMatch(field))
             {
                 _logger.LogWarning("[BuildFilterConditions] 跳过不安全的字段名 '{Field}'", field);
                 continue;
@@ -2201,9 +2206,63 @@ public class ReportService : IReportService
             throw new UnauthorizedAccessException(message ?? "仅管理员可执行此操作");
     }
 
+    // ===== 视图所有权转移（仅管理员） =====
+
+    private async Task<bool> UserExistsAsync(long userId)
+    {
+        using var conn = _connectionFactory.CreateConnection();
+        return await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM sys_users WHERE id = @Id)", new { Id = userId });
+    }
+
+    /// <summary>查询报表下全部保存视图（表格+透视，转移管理用，仅管理员）</summary>
+    public async Task<ReportAllViewsDto> GetAllViewsForTransferAsync(long reportId, long operatorId)
+    {
+        await EnsureAdminAsync(operatorId);
+        return await _reportRepository.GetAllViewsForTransferAsync(reportId);
+    }
+
+    /// <summary>转移单个表格视图所有权（原所有者自动获得共享访问）</summary>
+    public async Task<(bool Success, string Message)> TransferTableViewAsync(long viewId, long targetUserId, long operatorId)
+    {
+        await EnsureAdminAsync(operatorId);
+        if (!await UserExistsAsync(targetUserId)) return (false, "目标用户不存在");
+        var (ok, msg) = await _reportRepository.TransferTableViewAsync(viewId, targetUserId);
+        return ok ? (true, msg) : (false, msg);
+    }
+
+    /// <summary>按报表批量转移表格视图所有权（来源用户 → 目标用户）</summary>
+    public async Task<(bool Success, string Message)> TransferTableViewsByReportAsync(long reportId, long fromUserId, long targetUserId, long operatorId)
+    {
+        await EnsureAdminAsync(operatorId);
+        if (fromUserId == targetUserId) return (false, "来源用户与目标用户不能相同");
+        if (!await UserExistsAsync(targetUserId)) return (false, "目标用户不存在");
+        var (ok, _, msg) = await _reportRepository.TransferTableViewsByReportAsync(reportId, fromUserId, targetUserId);
+        return ok ? (true, msg) : (false, msg);
+    }
+
+    /// <summary>转移单个透视表视图所有权（原所有者自动获得共享访问）</summary>
+    public async Task<(bool Success, string Message)> TransferPivotViewAsync(long pivotViewId, long targetUserId, long operatorId)
+    {
+        await EnsureAdminAsync(operatorId);
+        if (!await UserExistsAsync(targetUserId)) return (false, "目标用户不存在");
+        var (ok, msg) = await _reportRepository.TransferPivotViewAsync(pivotViewId, targetUserId);
+        return ok ? (true, msg) : (false, msg);
+    }
+
+    /// <summary>按报表批量转移透视表视图所有权（来源用户 → 目标用户）</summary>
+    public async Task<(bool Success, string Message)> TransferPivotViewsByReportAsync(long reportId, long fromUserId, long targetUserId, long operatorId)
+    {
+        await EnsureAdminAsync(operatorId);
+        if (fromUserId == targetUserId) return (false, "来源用户与目标用户不能相同");
+        if (!await UserExistsAsync(targetUserId)) return (false, "目标用户不存在");
+        var (ok, _, msg) = await _reportRepository.TransferPivotViewsByReportAsync(reportId, fromUserId, targetUserId);
+        return ok ? (true, msg) : (false, msg);
+    }
+
     /// <summary>
     /// 安全字段名正则：仅允许字母、数字、下划线、点号（用于防止 SQL 注入）
     /// </summary>
-    private static readonly System.Text.RegularExpressions.Regex SafeFieldNameRegex = new(
-        @"^[a-zA-Z_][a-zA-Z0-9_.]*$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    [GeneratedRegex(@"^[a-zA-Z_][a-zA-Z0-9_.]*$")]
+    private static partial Regex SafeFieldNameRegex();
 }

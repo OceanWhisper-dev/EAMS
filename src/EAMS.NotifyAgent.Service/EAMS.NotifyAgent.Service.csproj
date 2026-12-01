@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- C6-4：服务为 Windows 专用（EventLog/会话启动/管道 ACL），显式声明 windows TFM -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>EAMS.NotifyAgent.Service</AssemblyName>
+    <RootNamespace>EAMS.NotifyAgent.Service</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EAMS.Notifier.Contracts\EAMS.Notifier.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

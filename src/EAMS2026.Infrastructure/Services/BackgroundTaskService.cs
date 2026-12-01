@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace EAMS2026.Infrastructure.Services;
 
-public class BackgroundTaskService : BackgroundService
+public sealed class BackgroundTaskService : BackgroundService
 {
     private readonly Channel<Func<IServiceScopeFactory, CancellationToken, Task>> _channel =
         Channel.CreateBounded<Func<IServiceScopeFactory, CancellationToken, Task>>(100);

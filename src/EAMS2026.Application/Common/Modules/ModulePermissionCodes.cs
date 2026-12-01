@@ -40,7 +40,9 @@ public static class ModulePermissionCodes
         // 发货签回（Web 化迁移自 WinFormsErpDispatchSignback）：容器级 + 子菜单/按钮级
         "erp_dispatch", "erp_dispatch:assign", "erp_dispatch:signback",
         "erp_dispatch:query", "erp_dispatch:over", "erp_dispatch:report",
-        "erp_dispatch:operator"
+        "erp_dispatch:operator",
+        // EAI 数据交换（Web 化迁移自 EAIExchange_0.3）：菜单级 + 页面内分区按钮级
+        "erp_eai", "erp_eai:query", "erp_eai:import", "erp_eai:config"
     };
 
     /// <summary>OA 模块（签呈：菜单级 + 写操作按钮级码；DB 权限点见 basedata/oa_data.sql）</summary>
@@ -53,6 +55,12 @@ public static class ModulePermissionCodes
         "oa-signform:contact"
     };
 
+    /// <summary>通知/告警模块（【通知模块独立分割标志】权限码独立成组，随模块整体迁移）</summary>
+    public static readonly string[] Notify =
+    {
+        "notify:route:view", "notify:route:manage"
+    };
+
     /// <summary>全部权限码（按模块汇总）</summary>
-    public static string[] All => System.Concat(Attendance).Concat(Erp).Concat(Oa).ToArray();
+    public static string[] All => System.Concat(Attendance).Concat(Erp).Concat(Oa).Concat(Notify).ToArray();
 }

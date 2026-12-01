@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace EAMS2026.Application.Services.Attendance;
 
-public class AttendanceCalculationService : IAttendanceCalculationService
+public sealed class AttendanceCalculationService : IAttendanceCalculationService
 {
     // 排班计划类型常量（对应 attendance_plan_times 字典数据）：
     // 11=正常上班计划、12=全天休息计划（假日无上下班时间时使用）、7/8=特殊班次（加班按全天计算）

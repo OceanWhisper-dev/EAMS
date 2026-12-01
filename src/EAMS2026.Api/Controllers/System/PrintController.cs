@@ -4,6 +4,7 @@ using EAMS2026.Domain.Entities.System;
 using EAMS2026.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Collections.Frozen;
 using System.Net;
 using System.Text;
 
@@ -27,13 +28,14 @@ public class PrintController : BaseController
     private readonly IAuthorizationService _authorizationService;
 
     /// <summary>打印模块 → 所需权限码映射（S1 安全加固：任意登录用户不再可打印任意模块列表）</summary>
-    private static readonly Dictionary<string, string> ModulePermissionMap = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["department"] = "department",
-        ["employee"] = "employee",
-        ["user"] = "user",
-        ["role"] = "role"
-    };
+    private static readonly FrozenDictionary<string, string> ModulePermissionMap =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["department"] = "department",
+            ["employee"] = "employee",
+            ["user"] = "user",
+            ["role"] = "role"
+        }.ToFrozenDictionary();
 
     public PrintController(
         PrintService printService,
@@ -63,7 +65,7 @@ public class PrintController : BaseController
         string htmlContent;
         string fileName;
 
-        switch (module.ToLower())
+        switch (module.ToLowerInvariant())
         {
             case "department":
                 {

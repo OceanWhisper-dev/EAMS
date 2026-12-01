@@ -70,4 +70,11 @@ public interface IReportRepository
     Task<List<TableViewShareDto>> GetTableViewSharesAsync(long viewId);
     Task<bool> AddTableViewShareAsync(TableViewShareRequest request);
     Task<bool> RemoveTableViewShareAsync(long shareId);
+
+    // ===== 视图所有权转移（管理员） =====
+    Task<ReportAllViewsDto> GetAllViewsForTransferAsync(long reportId);
+    Task<(bool Ok, string Msg)> TransferTableViewAsync(long viewId, long targetUserId);
+    Task<(bool Ok, int Count, string Msg)> TransferTableViewsByReportAsync(long reportId, long fromUserId, long targetUserId);
+    Task<(bool Ok, string Msg)> TransferPivotViewAsync(long pivotViewId, long targetUserId);
+    Task<(bool Ok, int Count, string Msg)> TransferPivotViewsByReportAsync(long reportId, long fromUserId, long targetUserId);
 }

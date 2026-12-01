@@ -7,6 +7,121 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EAMS2026.Api.Middleware;
 
+/// <summary>
+/// P1-4 修复：带容量上限的响应体缓冲包装流。
+/// 未超上限时写入内存缓冲（供操作日志检查）；写入量跨过上限的瞬间，把已缓冲内容
+/// 直通到底层原始流并转为直通模式——大响应不再整体驻留内存，也根除
+/// "已缓冲 N 字节却只发送截断提示"导致的 Content-Length 不一致（客户端挂起）问题。
+/// </summary>
+internal sealed class ThresholdBufferedStream : Stream
+{
+    private readonly Stream _inner;
+    private readonly MemoryStream _buffer;
+    private readonly long _maxBufferedBytes;
+    private bool _passthrough;
+
+    public ThresholdBufferedStream(Stream inner, long maxBufferedBytes)
+    {
+        _inner = inner;
+        _maxBufferedBytes = maxBufferedBytes;
+        _buffer = new MemoryStream();
+    }
+
+    /// <summary>是否已超限进入直通模式（此后不再有完整缓冲，操作日志跳过）</summary>
+    public bool ExceededLimit => _passthrough;
+
+    /// <summary>
+    /// 把内存缓冲重放到原始流（finally 回放专用）。
+    /// 回归历史：8315a11(P1-4) 引入本流后 finally 仍用 v0.4 的 CopyToAsync——
+    /// 本流 CanRead=false 使 CopyToAsync 必抛 NotSupportedException，全部 ≤10MB 写操作炸掉。
+    /// 回放必须走本方法（直接操作内部 MemoryStream，绕过 Read）。
+    /// </summary>
+    public async Task ReplayBufferedToAsync(Stream destination)
+    {
+        _buffer.Seek(0, SeekOrigin.Begin);
+        await _buffer.CopyToAsync(destination).ConfigureAwait(false);
+    }
+
+    // ⚠️ 历史回归点（勿改回）：CanRead 必须保持 false、Read 必须保持抛异常——
+    // 本流的存在意义是拦截管道中途对响应体的读取。同时因此**绝不能**对本流调用
+    // CopyToAsync/CopyTo（它们要 Read 源流）——8315a11(P1-4) 重构时 finally 沿用了
+    // v0.4 的 CopyToAsync 写法，导致所有响应 ≤10MB 的写操作在回放时抛
+    // "Stream does not support reading"、响应数据全丢（v0.4 用可读的 MemoryStream
+    // 捕获所以当时测试正常）。回放一律走 ReplayBufferedToAsync。
+    public override bool CanRead => false;
+    public override bool CanSeek => !_passthrough;
+    public override bool CanWrite => true;
+    public override long Length => _passthrough ? _inner.Length : _buffer.Length;
+
+    public override long Position
+    {
+        get => _passthrough ? _inner.Position : _buffer.Position;
+        set => Seek(value, SeekOrigin.Begin);
+    }
+
+    public override void Flush()
+    {
+        _buffer.Flush();
+        if (_passthrough) _inner.Flush();
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override long Seek(long offset, SeekOrigin origin)
+    {
+        if (_passthrough) throw new NotSupportedException();
+        return _buffer.Seek(offset, origin);
+    }
+
+    public override void SetLength(long value)
+    {
+        if (_passthrough) throw new NotSupportedException();
+        _buffer.SetLength(value);
+    }
+
+    public override void Write(byte[] buffer, int offset, int count)
+    {
+        if (!_passthrough && _buffer.Length + count > _maxBufferedBytes) SwitchToPassthrough();
+        if (_passthrough) _inner.Write(buffer, offset, count);
+        else _buffer.Write(buffer, offset, count);
+    }
+
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (!_passthrough && _buffer.Length + buffer.Length > _maxBufferedBytes) await SwitchToPassthroughAsync();
+        if (_passthrough) await _inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+        else await _buffer.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+    }
+
+    public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken = default)
+    {
+        if (!_passthrough && _buffer.Length + count > _maxBufferedBytes) await SwitchToPassthroughAsync();
+        if (_passthrough) await _inner.WriteAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
+        else await _buffer.WriteAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void SwitchToPassthrough()
+    {
+        _passthrough = true;
+        _buffer.Seek(0, SeekOrigin.Begin);
+        _buffer.CopyTo(_inner);
+    }
+
+    private async Task SwitchToPassthroughAsync()
+    {
+        _passthrough = true;
+        _buffer.Seek(0, SeekOrigin.Begin);
+        await _buffer.CopyToAsync(_inner).ConfigureAwait(false);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        // 不 Dispose _inner（所有权在 Kestrel）；仅释放内存缓冲
+        if (disposing) _buffer.Dispose();
+        base.Dispose(disposing);
+    }
+}
+
 public class OperationLogMiddleware
 {
     private readonly RequestDelegate _next;
@@ -46,7 +161,7 @@ public class OperationLogMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var path = context.Request.Path.Value?.ToLower() ?? "";
+        var path = context.Request.Path.Value?.ToLowerInvariant() ?? "";
         var method = context.Request.Method;
         var isWriteOperation = method is "POST" or "PUT" or "DELETE" or "PATCH";
 
@@ -69,12 +184,12 @@ public class OperationLogMiddleware
             return;
         }
 
-        // 写入操作（POST/PUT/DELETE/PATCH）：缓冲响应体以处理二进制/超限情形
+        // 写入操作（POST/PUT/DELETE/PATCH）：经带上限的缓冲流包装。
+        // P1-4 修复：未超上限时整体缓冲供日志检查；跨过上限瞬间直通原始流，
+        // 大响应不再整体驻留内存，客户端也始终收到完整原始响应（无截断/挂起）。
         var originalBodyStream = context.Response.Body;
-        var bodyExceededLimit = false;
-
-        using var responseBody = new MemoryStream();
-        context.Response.Body = responseBody;
+        var wrapper = new ThresholdBufferedStream(originalBodyStream, MaxResponseBodyBytes);
+        context.Response.Body = wrapper;
 
         try
         {
@@ -82,37 +197,14 @@ public class OperationLogMiddleware
         }
         finally
         {
-            var contentType = context.Response.ContentType ?? "";
-            var isBinaryResponse = contentType.StartsWith("application/octet-stream")
-                || contentType.StartsWith("image/")
-                || contentType.StartsWith("video/");
-
-            responseBody.Seek(0, SeekOrigin.Begin);
-
-            if (isBinaryResponse)
-            {
-                context.Response.Body = originalBodyStream;
-                await responseBody.CopyToAsync(originalBodyStream);
-            }
-            else if (responseBody.Length <= MaxResponseBodyBytes)
-            {
-                await responseBody.CopyToAsync(originalBodyStream);
-            }
-            else
-            {
-                bodyExceededLimit = true;
-                context.Response.Body = originalBodyStream;
-                // 注意：不强制改写状态码，保留接口原始状态（如 500/400），
-                // 避免把真实失败伪装成成功 200；仅替换响应体为截断提示。
-                context.Response.ContentType = "application/json";
-                var skipMsg = System.Text.Encoding.UTF8.GetBytes(
-                    "{\"message\":\"响应数据量过大已截断，请使用分页参数\"}");
-                await originalBodyStream.WriteAsync(skipMsg);
-            }
             context.Response.Body = originalBodyStream;
+            if (!wrapper.ExceededLimit)
+            {
+                await wrapper.ReplayBufferedToAsync(originalBodyStream);
+            }
         }
 
-        if (!bodyExceededLimit && context.Response.StatusCode >= 200 && context.Response.StatusCode < 300)
+        if (!wrapper.ExceededLimit && context.Response.StatusCode >= 200 && context.Response.StatusCode < 300)
         {
             await LogOperationAsync(context, path, startTime);
         }

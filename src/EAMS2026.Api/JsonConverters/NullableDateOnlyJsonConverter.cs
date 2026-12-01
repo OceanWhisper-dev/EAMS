@@ -8,7 +8,7 @@ namespace EAMS2026.Api.JsonConverters;
 /// 支持将空字符串 "" 反序列化为 null 的 DateOnly? JSON 转换器。
 /// 解决前端 el-date-picker 未选日期时发送空字符串导致的 400 错误。
 /// </summary>
-public class NullableDateOnlyJsonConverter : JsonConverter<DateOnly?>
+public sealed class NullableDateOnlyJsonConverter : JsonConverter<DateOnly?>
 {
     private const string Format = "yyyy-MM-dd";
 

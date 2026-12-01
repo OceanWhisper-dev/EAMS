@@ -1,6 +1,6 @@
 # 版本升级步骤
 
-> 属于：02-deployer | 类型：version-locked | 文档版本：v0.8.26290.08012
+> 属于：02-deployer | 类型：version-locked | 文档版本：v0.9.26325.002
 
 ---
 
@@ -207,3 +207,70 @@ psql -h <host> -U postgres -d eams2026 -f scripts/security-harden-20260813.sql
 
 1. 恢复旧版 API/前端文件，重启服务（代码回滚）
 2. 数据库无需反向迁移：全部脚本幂等（重跑即收敛），新增菜单/权限/报表种子对旧版无害（旧前端无对应路由，不点击即无影响）；如需彻底清理，按 `sys_permissions.code LIKE 'erp_dispatch%'` 与报表 id 50001/50002 删除
+
+---
+
+## v0.9.26290.001 → v0.9.26325.002
+
+### 变更概要
+
+- **签呈安全专项（P0）**：详情 IDOR 校验（GetDetailAsync 带 userId 可见性）、数据权限空集旁路封堵（哨兵 `__NO_ATTENDER__`）、5 个签呈控制器挂模块级 `oa-signform` 策略 + 审批三端点挂 `oa-signform:approve` 按钮级策略、打印渲染用户值 HTML 转义、附件上传扩展名白名单 + 下载 nosniff/MIME 回落
+- **通知模块生产加固（C6）**：WebSocket 每会话发送锁（30s 超时）、准入多令牌 + `Notifier__ListenHost` 可配置（生产 127.0.0.1 + TLS 反代）、ack 归属校验（防枚举冒认）、命名管道 ACL（SYSTEM/管理员/已认证用户）
+- **P1 五项**：本地 pg_dump/pg_restore 60 分钟超时（防 BackupLock 死锁）、OperationLogMiddleware 带上限缓冲流（修 Content-Length 不一致）、`NotifierClient` 配置节绑定补齐（修 Enabled 恒 false）、自动核销 U8 回写失败补偿（删孤儿审计）、ODBC 内联日期 InvariantCulture 解析
+- **性能优化**：23 个带 override 的未密封叶子类 `sealed`、5 处静态字典 `FrozenDictionary`、4 处 Compiled 正则迁 `[GeneratedRegex]`、EAI 替换正则 ConcurrentDictionary 缓存、10 处 `ToLower/ToUpper` → Invariant
+
+### 升级步骤
+
+1. **备份数据库**（备份入口：系统设置 → 数据库备份）
+2. **执行 6 个迁移脚本**（幂等，重跑安全；schema 先于 data）：`notify_schema` / `eai_schema` / `phone_call_schema` → `notify_data` / `eai_data` / `message_data`
+3. **导入新增功能配置数据**（先审阅）：`scripts/import_new_features_config.sql`（幂等；notify_route_extension 三条 TEST-PC 测试路由按生产实际修改）
+4. **部署**：API（deploy-lxc131/137）+ 前端（lxc132）照常；Notifier 中间件首次部署用 `deploy-lxc131-notifier.ps1`（前置清单见 docs/notify/03-deployment.md 第 1 节）
+5. **启用通知**：appsettings `NotifierClient:Enabled=true`，三处 SharedToken 保持一致（/etc/eams-notifier.env、API、Agent）
+6. 重启 API 使新权限点进入 JWT claims
+
+---
+
+## v0.8.26290.08012 → v0.9.26290.001
+
+### 变更概要
+
+- **新增 EAIExchange 模块**（次版本 0.8→0.9）：U8 EAI 数据交换工作台（`/erp/eai-exchange`，权限 `erp_eai`）——对 U8 单据执行 Query/Add/Delete/Edit；UFMeta_{账套} 元数据驱动（单据目录/字段映射免维护）；查询条件（逐条/SQL 脚本）与值替换规则可视化配置；查询测试→导入测试闭环；每次交换全文留痕日志（可回放重导）。设计文档：`01-developer/15-eai-exchange-design.md`
+- PG 新增三表 `eai_filter`/`eai_replace`/`eai_log`（U8 侧零自研对象）；旧工具的远程账套/VPN 动态解析机制**停用不迁移**（仅本地通道 `LocalSrv`）
+- 联调修复：请求 XML 声明统一 utf-8、响应 charset 解码 + GB2312 编码提供器、替换规则源值/目标值必填校验（整值替换源值填 `*`）、导入面板懒挂载带入丢失
+
+### 升级步骤
+
+1. **备份数据库**（备份入口：系统设置 → 数据库备份）
+
+2. **执行迁移脚本**（幂等，重跑安全；schema 先于 data）
+   ```bash
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/schema/eai_schema.sql
+   psql -h <host> -U postgres -d eams2026 -f src/EAMS2026.Infrastructure/Migrations/basedata/eai_data.sql
+   ```
+
+3. **补 API 配置**（appsettings.json 新增节，无凭据；本地服务器按实际改）
+   ```jsonc
+   "EaiSettings": {
+     "UriPath": "/u8eai/import.asp",
+     "LocalSrv": "u8srv",
+     "LocalPort": 80,
+     "TimeoutSeconds": 600
+   }
+   ```
+
+4. **权限授权**：系统管理 → 角色管理，为相关角色勾选「EAI数据交换」（`erp_eai`）及按钮权限（`erp_eai:config`/`:query`/`:import`）；⚠️ 导入测试直接写 U8 单据，`erp_eai:import` 从严授权
+
+5. **重新构建并部署**（同上一章节第 3 步：前端 `npm run build` + 后端 `dotnet publish` → 停旧服 → 覆盖 → 启动）
+
+### 验证（预期结果）
+
+- 登录成功、侧边栏出现「ERP辅助 → EAI数据交换」菜单（按权限）
+- 进入页面：账套下拉有值（EAI_SenderAccount）；选账套后单据目录自动带出（读 UFMeta_{账套}）
+- 配置查询条件/SQL 脚本 → 查询测试返回请求/响应 XML（中文正常无乱码），值替换生效
+- 「带入导入测试」自动填充响应 XML；日志区可检索、可回放
+- 导入测试（Add/Edit/Delete）计划月底验证，首次执行前先在测试账套演练
+
+### 回滚步骤
+
+1. 恢复旧版 API/前端文件，重启服务（代码回滚）
+2. 数据库无需反向迁移：两个脚本幂等，新增表/菜单对旧版无害；如需彻底清理，`DROP TABLE eai_filter, eai_replace, eai_log` 并按 `sys_permissions.code LIKE 'erp_eai%'` 删除权限行

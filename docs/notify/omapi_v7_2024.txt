@@ -1,0 +1,6971 @@
+OM API V7.0
+
+  
+
+ OM API V7.0
+
+www.newrocktech.com.cn
+021-61202700
+021-61202704
+2021-4
+
+                        1
+OM API V7.0
+
+ 022021-04
+
+ 012020-12
+
+
+             2
+OM API V7.0
+
+                                                                             
+
+   1. ............................................................................. 6
+      1.1  ........................................................................... 6
+          1.1.1  OM API ..................................................................... 6
+          1.1.2 OM API  .......................................................... 6
+      1.2  ........................................................................... 6
+          1.2.1  ....................................................................... 7
+          1.2.2  ....................................................................... 8
+      1.3  demo ........................................................................... 9
+          1.3.1  ........................................................................... 9
+          1.3.2  ...................................................................... 11
+      1.4 API  ........................................................................... 14
+          1.4.1  ...................................................................... 14
+          1.4.2  ...................................................................... 16
+
+   2.OM API  ......................................................................... 18
+      2.1 (Control) ................................................................. 18
+          2.1.1 (Query) ................................................................... 18
+          2.1.2 (Assign) .................................................................. 33
+          2.1.3 (Hold/Unhold) .................................................. 40
+          2.1.4 (Mute/Unmute) .................................................. 41
+          2.1.5 (Monitor/Talk/Listen) .............................................. 43
+          2.1.6 (Bargein) ................................................................. 47
+          2.1.7 (Clear) ................................................................... 49
+      2.2 Transfer .......................................................... 50
+          2.2.1 Connect ...............................................................50
+          2.2.2 Queue ................................................................. 65
+          2.2.3 Conference ............................................................67
+      2.3 Manage ............................................................ 69
+          2.3.1  .................................................................. 69
+          2.3.2  .................................................................. 70
+      2.4 Accept ................................................................ 71
+      2.5  .......................................................................... 72
+          2.5.1  ...................................................................... 72
+          2.5.2  ..............................................................73
+          2.5.3  ..............................................................74
+          2.5.4  ..........................................................80
+          2.5.5 (DTMF) ............................................................82
+          2.5.6 (EndOfAnn) ............................................... 84
+          2.5.7 QUEUE .......................................................85
+      2.6  ...................................................................... 87
+          2.6.1 (IN) ...................................................................... 90
+          2.6.2 (OU) ...................................................................... 92
+          2.6.3 (LO) .................................................................. 93
+          2.6.4 (FI/FW) ...............................................................94
+
+  3
+OM API V7.0
+
+          2.6.5 (CB) .................................................................. 96
+   3. ............................................................................ 98
+
+      3.1  .......................................................................... 98
+          3.1.1  ...................................................................... 98
+          3.1.2  ...................................................................... 98
+          3.1.3 OM API  ......................................................... 99
+
+      3.2 / ....................................................................... 99
+          3.2.1  ..................................................................... 100
+          3.2.2  ..................................................................... 100
+          3.2.3  ..................................................................... 101
+          3.2.4 B/S  ................................................. 101
+
+      3.3  IVR .......................................................................... 102
+          3.3.1  ..................................................................... 102
+          3.3.2  API  ................................................................. 102
+          3.3.3  IVR  ......................................................... 103
+          3.3.4  ..................................................................... 103
+
+      3.4  ....................................................................... 106
+      3.5  ....................................................................... 108
+
+          3.5.1  ......................................................................... 108
+          3.5.2  ......................................................................... 108
+          3.5.3  ..................................................................... 108
+          3.5.4  ..................................................................... 108
+      3.6  ..................................................................... 109
+         3.6.1  .................................................................... 109
+         3.6.2  trunk id  .............................................................110
+      3.7  ................................................................. 111
+          3.7.1  ..................................................................... 111
+          3.7.2  ..................................................................... 112
+      3.8 API+TTS  ..................................................................114
+      3.9  ................................................................. 118
+      3.10 API  ...............................................................120
+          3.10.1 OM  ..................................................................... 121
+          3.10.2 API  .............................................................. 121
+          3.10.3  .............................................................. 124
+      3.11 API+ ................................................................ 125
+      3.12  ............................................................ 128
+      3.13 ++ .......................................................... 130
+      3.14  .......................................................... 132
+      3.15  .............................................................. 134
+      3.16  OM ..........................................................137
+          3.16.1  .................................................................... 138
+          3.16.2  OM ........................................................... 142
+   4. ........................................................................... 145
+      4.1 IPPBX ............................................................................ 145
+
+  4
+OM API V7.0
+
+      4.2  ........................................................................ 146
+          4.2.1  ......................................................................... 146
+          4.2.2  ......................................................................... 146
+
+      4.3  ....................................................................... 147
+      4.4 API  .......................................................................... 148
+
+          4.4.1IP  ....................................................................... 148
+          4.4.2  ................................................................. 149
+      4.5 API  ...................................................................... 153
+      4.6 API  ...................................................................... 155
+      4.7 API  ..............................................................158
+      4.8  ................................................................... 159
+      4.9  ............................................................................. 160
+      4.10  ................................................................ 165
+          4.10.1Web  ..................................................................... 165
+          4.10.2  .................................................................... 165
+      4.11  ........................................................................ 166
+          4.11.1  .................................................................... 166
+          4.11.2  .................................................................... 166
+          4.11.3  .................................................................... 167
+          4.11.4  ........................................................................ 167
+          4.11.5  .......................................................... 168
+          4.11.6  ............................................................ 169
+      4.12  .................................................................. 170
+      4.13  TTS  ............................................................ 172
+      4.14  OM ...................................................................... 173
+          4.14.1  ........................................................................ 173
+          4.14.2  .................................................................... 173
+          4.14.3  .................................................................... 173
+      4.15 Telnet  OM ............................................................... 176
+   5. ....................................................................... 180
+      5.1  ............................................................. 180
+      5.2 API  ..............................................................180
+      5.3 menu  .................................................................181
+      5.4  ................................................................. 181
+      5.5  ................................................................. 182
+      5.6  ................................................................. 183
+      5.7 CDR  ..................................................................185
+      5.8  ......................................................................... 186
+   6. ............................................................................... 187
+      6.1  ..................................................................... 187
+      6.2  ........................................................... 190
+          6.2.1  ..................................................................... 190
+          6.2.2  ..................................................................... 191
+          6.2.3  ..................................................................... 192
+
+  5
+OM API V7.0
+
+                         1 
+
+OM API  OM 
+
+ OM API  OM 
+
+
+1.1 
+
+1.1.1  OM API
+
+ OM  IPPBX ----OM API OM API
+ OM 
+OM API  XML  OM  HTTP 
+
+
+  1)  OM API  OM 
+      
+
+  2) OM 
+      DTMF
+
+OM API  OM  OM API 
+CRMOA 
+
+1.1.2 OM API 
+
+/
+IVR /
+
+1.2 
+
+ OM API  OM API 
+
+  6
+OM API V7.0
+
+1.2.1 
+
+OMHTTPAPIHTTP
+
+
+
+HTTP 
+
+POST /xml HTTP/1.0
+Content-Type:text/xml
+Content-Length:101
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Query">
+
+      <DeviceInfo/>
+</Control>
+
+HTTP 
+
+HTTP/1.0 200 OK
+
+<?xml version="1.0" encoding="utf-8" ?>
+ <DeviceInfo>
+      <manufacturer>New Rock Technologies, Inc</manufacturer>
+      <model>Rev 1.0.1 WROC2000-1S/1</model>
+      <version>Rev 2.2.5.81.1</version>
+      <mac>00:0E:A9:00:12:BD </mac>
+      <devices>
+            <ext lineid="Phone 1" id="200" />
+            <ext lineid="IPPhone 50" id="208" />
+            <line lineid="Line 2" id="02161208234" />
+            <line lineid="IPLine 21" id="02161204000" />
+      </devices>
+ </DeviceInfo>
+
+                                                               7
+OM API V7.0
+
+1.2.2 
+
+ OM  HTTP 
+ HTTP OM  HTTP 
+ OM 
+ HTTP POST TCP OM  TCP 
+  
+
+
+OM  HTTP  HTTP 
+
+OM 
+TCP  HTTP 
+
+  8
+OM API V7.0
+
+ HTTP GET  POST  GET API_METHOD = 1
+ POST
+OM  CONTROL_TYPE 
+
+
+ 
+
+1.3  demo
+
+ OM  API 
+
+
+1.3.1 
+
+ IP 
+
+ 1 OM 
+
+ OM  > API
+
+ IPOM 192.168.130.27:8989
+
+  9
+OM API V7.0
+
+ 2 API 
+ > API API /
+
+
+
+ 3
+
+  1)  HTTP 
+       OM  8989 
+      
+
+  2)  OM  IP  HTTP  192.168.130.219:80
+OM  HTTP  80>>Web 
+
+
+  10
+OM API V7.0
+
+1.3.2 
+
+
+
+
+
+
+ OM API 
+ OM  API 
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+   <ext id="200"/>
+   <ext id="201"/>
+</Transfer>
+
+
+  1)  XML  API  XML 1.0
+      utf-8
+
+             11
+OM API V7.0
+
+  2)  XML  Transfer  API
+      Connect 
+
+  3)  ext "" extension 200 201
+      
+
+  4) 
+
+ XML  XML  OM API 
+
+
+ API 
+
+  1)  200 ( API_CALLING )
+  2)  200  201  200 ""
+  3)  201 
+  4) 
+
+ API 
+
+ API CDR
+Event
+
+  1) CDR 2  CDR 
+      
+
+  2) Event  OM 
+
+
+BUSYIDLERINGALERTANSWER
+ANSWEREDBYE
+
+
+  1) BUSY  IDLE BUSY 
+       IDLE 
+
+  2) RINGALERTANSWERANSWEREDBYE 
+      
+
+  12
+OM API V7.0
+
+  A.RING  ALERT  RING ALERT 
+  ringback
+
+  B.ANSWER  ANWERED ANSWER ANSWERED 
+  
+
+  C.BYE 
+
+
+/
+
+ 2.5 
+
+CDR
+
+OM 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Cdr id="13620170308103713-0">
+
+   <callid>32820</callid>
+   <TimeStart>20170308103709</TimeStart>
+   <Type>IN</Type>
+   <Route>IC</Route>
+   <CPN>200</CPN>
+   <CDPN>201</CDPN>
+   <TimeEnd>20170308103713</TimeEnd>
+   <Duration>2</Duration>
+   <TrunkNumber></TrunkNumber>
+   <Recording>20170308/200_201_20170308_103711_8034_cd.wav</Recording>
+   <RecCodec>PCMU</RecCodec>
+</Cdr>
+
+           
+           ++(-0)
+   Cdr id  
+   callid
+
+                   13
+OM API V7.0
+
+           
+
+TimeStart  
+Type       IN LO 
+Route      IC 
+CPN        
+
+CDPN       
+
+TimeEnd    
+
+Duration   
+           
+
+Trunk      
+
+   Recording /
+ CDR  2.6 
+
+1.4 API 
+
+API 
+ OM  OM 
+OM 
+
+1.4.1 
+
+ IP 
+
+
+IP 
+
+IP  IP  OM  API 
+
+
+1)  IP /
+2)  OM
+3)  OM 
+
+                   14
+OM API V7.0
+
+
+
+
+
+
+  1)   IP /192.168.130.27:8989
+                   80 
+
+  2) URL  API 
+                  {part1}/{part2}/{part3}/{......}omapi/report
+
+ URL  API 
+192.168.130.27:8989/omapi/report
+
+
+  1)  API OM  API 
+  2)  OM  IP  API 
+
+       API  Unauthorized
+
+
+
+
+
+ OM 
+
+
+OM Rev 2.1.5.99 
+
+             15
+OM API V7.0
+
+
+
+  1) IP 
+  2)  OM  API 
+  3) API  OM
+  4) API 
+
+
+
+
+
+
+
+  1) API OM 
+      
+
+  2) API 0~86400
+      0 
+
+
+
+ IP  OM 
+ API 
+
+1.4.2 
+
+ OM OM  API  Auth 
+
+
+                16
+OM API V7.0
+
+ OM 
+
+Rev 2.1.5.116 
+
+
+
+
+
+  1) API  OM 
+      
+  2) API 0~86400
+      0 
+
+
+
+  17
+OM API V7.0
+
+                     2 OM API 
+
+ OM API  API  API 
+
+  1) API  OM  API 
+      
+
+  2) API  OM  API 
+      
+
+2.1 (Control)
+
+
+
+2.1.1 (Query)
+
+ API  OM ()
+deviceInfo(ext)trunkvisitorouter
+(group)(menu)
+
+      
+      
+      
+
+        1) 
+        2) 
+
+            A. 
+            B. 
+            C. 
+2.1.1.1 
+ API  OM 
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Query">
+
+  18
+OM API V7.0
+
+      <DeviceInfo/>
+</Control>
+
+
+
+                                  
+
+<DeviceInfo>         string  OM   
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<DeviceInfo>
+
+      <manufacturer>New Rock Technologies, Inc</manufacturer>
+      <model>Rev 6.0.0 OM20-2S/2</model>
+      <version>Rev 2.1.5.111</version>
+      <mac>00:0E:A9:00:12:BD </mac>
+      <devices>
+
+            <ext lineid="Phone 1" id="200" />
+            <ext lineid="IPPhone 50" id="208" />
+            <line lineid="Line 2" id="02161208234" />
+            <line lineid="IPLine 21" id="02161204000" />
+            <group id="1">
+
+                  <ext id="200" />
+            </group>
+      </devices>
+</DeviceInfo>
+
+
+
+<>[]
+| 
+
+                                  
+                     object  OM   
+DeviceInfo           string       New Rock Technologies, Inc
+<manufactu           string        Rev 6.0.0 OM20-2S/2
+rer>
+<model>
+
+                                                              19
+OM API V7.0
+
+                        
+<version>   string       Rev 2.1.5.111
+                         00:0E:A9:00:12:BD
+[mac]       string       API_MAC 
+                        MAC 
+[ext]       object    
+                        <Phone | IPPhone> {NO.}
+<ext lineid> string     Phone 1
+                      
+<ext id>    string      line  trunk 
+                        
+[line]      object      <Line | IPLine> { NO.}Line
+                        13
+<line lineid> string  
+                        1~50
+[line id]   string    
+[group id]  int
+
+
+
+1) 
+      
+
+2)  web 
+
+2.1.1.2 
+ API 
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Query">
+
+      <ext id="208"/>
+</Control>
+
+                        20
+OM API V7.0
+
+
+
+                   
+
+
+<ext id> string     OM 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Status>
+
+      <ext id="208">
+            <lineid>Phone 1</lineid>
+            <group id="1"/>
+            <group id="2"/>
+            <staffid>1304081</staffid>
+            <Call_Pickup>yes</Call_Pickup>
+            <Fwd_Number>18603752801</Fwd_Number>
+            <Call_Restriction>3</Call_Restriction>
+            <Off_Line_Num>200</Off_Line_Num>
+            <mobile>18603752800</mobile>
+            <fork>18603752802</fork>
+            <email>admin@hotmail.com</email>
+            <record>on</record>
+            <api>7</api>
+            <voicefile>welcome</voicefile>
+            <state>active</state>
+            <outer id="8" from="208" to="13012345678" trunk="02161208234"
+
+callid="28680">
+                  <state>talk</state>
+
+            </outer>
+      </ext>
+</Status>
+
+
+
+<>[]
+| 
+
+                         21
+OM API V7.0
+
+                           
+<ext id>       string      
+<lineid>       string      IPPhone | Phone
+[staffid]      string      XXX
+[group]        int         
+                        
+[voicefile]    string      1~50
+                        
+[email]        string      .dat .pcm 
+                           
+[Call_Restriction] int  
+                        (  0: 1: 
+[Call_Pickup]  string   )  2: 3: 
+                           Yes:no:
+[No_Disturb]   string   
+                           on: off: 
+[Fwd_Type]     int      
+[Fwd_Number]   string      0: 1: 
+[fork]         string      2: 
+                           
+[mobile]       string      
+
+[record]       string      
+
+                           on: off: 
+                        
+                        
+                        
+                        
+                        
+
+                                            22
+OM API V7.0
+
+                             
+[api]      int               0: API 
+                   API       7:  API 
+[state]    string             API 
+                             
+[outer]    object            Ready: 
+[id]       int               Active: 
+[from]     string            
+<to>       string  ,         Progress
+[trunk]    string            
+[callid]   int               
+[state]    string            Offline: IP 
+[visitor]  object  visitor   Offhook
+                             
+                   
+                             Talk: 
+                             Progress: 
+                             
+                             Wait: 
+
+                   
+                   
+
+                                           23
+OM API V7.0
+
+                                         
+
+                  
+
+<id>      int     
+
+<from>    string 
+
+<to>      string  
+                  visitor 
+                  
+
+<callid>  int     
+[state]
+          string                         Talk: 
+                                         Progress: 
+                                         
+                                         Wait: 
+
+[ext]     object  
+                  
+
+<id>      string 
+
+[state]   string                         Talk: 
+                                         Progress: 
+                                         
+                                         Wait: 
+
+2.1.1.3 
+
+ API 
+
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Query">
+
+      <trunk id="2174"/>
+</Control>
+
+
+
+                                                     24
+OM API V7.0
+
+                       
+            string  
+<trunk                  OM 
+id>                    
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Status>
+
+      <trunk id="2174">
+            <lineid>Line 75</lineid>
+            <state>active</state>
+            <visitor id="2" from="202" to="2174" callid="36866">
+                  <state>talk</state>
+            </visitor>
+
+      </trunk>
+</Status>
+
+
+<>[]
+| 
+
+                       
+<trunk id>  string  
+<lineid>    string     
+                    
+<state>     string     IPLine | Line XXX
+                    
+[outer]     object     ready: 
+<id>        int        active: 
+                    ,  unwired:
+                       offline:
+                        IP 
+                       
+                       ready
+
+                       25
+OM API V7.0
+
+                             
+                   
+<from>     string            Talk: 
+<to>       string            Progress: 
+<trunk>    string            Wait: 
+<callid>   int     
+<state>    string  visitor   Talk: 
+[visitor]  object            Progress: 
+<id>       int               Wait: 
+<from>     string  , 
+<to>       string  
+<callid>   int     
+<state>    string
+                   
+
+                   
+                   
+                   
+                   
+                   
+                   
+                   
+                   visitor 
+                   
+                   
+                   
+                   
+
+                   
+
+                                         26
+OM API V7.0
+
+2.1.1.4 
+
+ API (
+)
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Query">
+
+      <visitor id="1"/>
+</Control>
+
+
+                             
+
+<visitor id>  int            
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Status>
+
+      <visitor id="1" from="02167103750" to="02161208234" callid="49189">
+            <ext id=" 200" />
+            <state> progress </state>
+
+      </visitor>
+</Status>
+  1  02167103750  02161208234  OM 
+ 200 
+
+
+
+<>[]
+| 
+
+                           
+[visitor]          object   OM 
+<id>               int     
+<from>             string  
+                           
+
+                               27
+OM API V7.0
+
+                            
+
+<to>                string   visitor 
+                            
+
+<callid>            int     
+
+[ext | menu |       object  
+outer]                       OM 
+                            
+
+[state]             string  Talk: 
+                            Progress: 
+                            Wait: 
+
+2.1.1.5 
+
+ API 
+
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Query">
+
+      <outer id="5"/>
+</Control>
+
+
+
+                                         
+
+<outer id>     int                       
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Status>
+
+      <outer id="5" from="200" to="13012345678" trunk="02161208234" callid="32773">
+            <outer id="5" from="200" to="13012345678" trunk="02161208234"
+
+callid="32773"/>
+      </outer>
+
+</Status>
+
+  5  200  13012345678 
+ 02161208234
+
+                                           28
+OM API V7.0
+
+
+<>[]
+
+                      
+
+[outer]     object     OM 
+<id>        int       ,
+
+<from>      string    
+
+<to>        string     visitor 
+                      
+
+<trunk>     string    
+
+<callid>    int       
+
+[state]     string    
+                      Talk: 
+                      Progress: 
+                      Wait: 
+
+2.1.1.6 
+
+ API 
+
+
+ 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Query">
+
+      <group id="1"/>
+</Control>
+
+
+
+                                         
+                                         1~50
+<group id>       int  
+
+
+
+<?xml version="1.0" encoding="UTF-8"?>
+
+                                               29
+OM API V7.0
+
+<Status>
+      <group id="1">
+            <ext id="200"/>
+            <ext id="208"/>
+            <voicefile>NowMorning</voicefile>
+            <distribution>sequential</distribution>
+            <visitor id="27" from="02167103750" to="02161208234" callid="49162"/>
+            <visitor id="28" from="13012345678" to="02161204000" callid="49164"/>
+      </group>
+
+</Status>
+  1  200  208
+ distribution
+ voicefile 
+
+
+
+<>[]
+
+                       
+<group id>   int       
+[voicefile]  int        dat  pcm 
+                       
+[distribution] string  sequentialcirculargroup
+                       circular
+[ext]        string    
+[visitor]    object    
+                       
+<id>         int       
+                       
+<from>       string     visitor 
+                       
+<to>         string    
+
+<callid>     string
+
+                       30
+OM API V7.0
+
+2.1.1.7 
+
+ API 
+
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Query">
+
+      <menu id="1"/>
+</Control>
+
+
+                 
+
+<menu id> int    1~50
+                 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Status>
+
+      <menu id="1">
+            <voicefile>welcome</voicefile>
+            <repeat>3</repeat>
+            <infolength>5</infolength>
+            <exit>#</exit>
+            <outer id="44" from="200" to="02167103750" trunk="02161208234"/>
+            <visitor id="46" from="13012345678" to="02161204000"/>
+
+      </menu>
+</Status>
+
+ 13012345678  02167103750  1 
+ welcome  5#
+ OM  DTMF 
+ XML <!-- Empty Waiting List -->
+
+
+
+
+<>[]
+
+               
+
+                   31
+OM API V7.0
+
+                      
+<menu id>     int
+[voicefile]   string  
+[repeat]      int
+[infolength]  int     OM 
+                       dat  pcm 
+[exit]        char     0~50 0 
+                      OM 
+[visitor]     object  DTMF 
+<id>          int     
+<from>        string
+<to>          string  OM
+<callid>      int     DTMF 
+[outer]       object  
+<id>          int
+<from>        string  
+<to>          string  
+<trunk>       string
+<callid>      int     
+
+                      
+
+                       visitor  visitor 
+                      OM 
+                       
+                      
+
+                      ()
+                      
+
+                      
+
+                      
+
+                       visitor  visitor 
+                      OM 
+                      
+
+                       
+                      
+
+                      32
+OM API V7.0
+
+2.1.2 (Assign)
+
+ API  OM menuext
+(group)
+
+
+  1) 
+      
+
+  2) 
+      
+
+  3) API 
+      BOOTUP
+      
+
+
+
+  1) 
+  2) 
+  3) 
+
+2.1.2.1 
+
+ API 
+
+
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <ext lineid="IPPhone 50">
+            <id>208</id>
+            <staffid>1304081</staffid>
+            <mobile>18603752800</mobile>
+            <group>1</group>
+            <group>2</group>
+            <voicefile>busy</voicefile>
+            <email>admin@hotmail.com</email>
+            <Call_Restriction>3</Call_Restriction>
+            <Call_Pickup>no</Call_Pickup>
+
+                                                    33
+OM API V7.0
+
+            <No_Disturb>no</No_Disturb>
+            <Fwd_Type>0</Fwd_Type>
+            <Fwd_Number>18603752801</Fwd_Number>
+            <Fork>18603752802</Fork>
+            <WAKEUP>06:30</WAKEUP>
+            <record>on</record>
+            <autoAnswer>yes </autoAnswer>
+            <api>7</api>
+      </ext>
+</Control>
+
+
+
+<>[]
+| 
+
+                                
+<ext lineid>  string            <Phone | IPPhone>
+[id]          string            {number}, Phone 1
+[staffid]     string            
+                                
+[group]       int               
+                        
+[voicefile]   string            1~50
+                        
+[email]       string            .dat .pcm 
+                                
+[Call_Restriction] int          
+                                
+                                0: 1: 
+                        group   2: 3: 
+                        
+
+                        
+                        
+                        
+
+                        
+                        
+
+                        
+
+                                34
+OM API V7.0
+
+                              
+[Call_Pickup]  string
+[No_Disturb]   string         Yes:
+[Fwd_Type]     int            no:
+[Fwd_Number]   string
+[Fork]         string         on: 
+[mobile]       string         off: 
+[WAKEUP]       string  
+                       
+[record]       string  
+[api]          int
+[autoAnswer]   string  (      0: 1: 
+                       )      2: 
+
+                              
+                       
+
+                              
+
+                              
+                       
+                       
+
+                       24      HH:MM
+                              00:00 
+                       
+                       
+
+                              on: off: 
+                               off
+                              
+                              
+
+                       API    0: API 
+                              7:  API 
+                              
+
+                       IP     yes:no:
+                       ( IP    no
+                        IP 
+                       
+
+                                        35
+OM API V7.0
+
+               
+
+             
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Status>
+
+      <ext id="208">
+            <id>208</id>
+            <staffid>1304081</staffid>
+            <mobile>18603752800</mobile>
+            <group>1</group>
+            <group>2</group>
+            <voicefile>busy</voicefile>
+            <email>admin@hotmail.com</email>
+            <Call_Restriction>3</Call_Restriction>
+            <Call_Pickup>no</Call_Pickup>
+            <No_Disturb>off</ No_Disturb>
+            <Fwd_Type>0</Fwd_Type>
+            <Fwd_Number>18603752801</Fwd_Number>
+            <Fork>18603752802</Fork>
+            <Off_Line_Num>218</Off_Line_Num>
+            <WAKEUP>06:30</WAKEUP>
+            <record>on</record>
+            <autoAnswer>yes </autoAnswer>
+            <api>7</api>
+
+      </ext>
+</Status>
+
+
+ API 
+
+ Alt + 
+
+2.1.2.2 
+
+ API 
+
+
+
+ 20 
+
+                                                    36
+OM API V7.0
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <group id="1">
+            <voicefile>NewMorning</voicefile>
+            <distribution>sequential</distribution>
+            <ext>200</ext>
+            <ext>208</ext>
+
+      </group>
+</Control>
+
+
+<>[]
+
+                        
+
+<group id> int          1~50
+
+[distribution] string   
+                        sequential()
+                        group
+                        circular
+                        circular
+
+  [ext]  string  
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Status>
+
+      <group id="1">
+            <voicefile>NewMorning</voicefile>
+            <ext id="200"/>
+            <ext id="208"/>
+             <!-- Empty Waiting List -->
+
+       </group>
+</Status>
+ <!-- Empty Waiting List -->
+
+
+
+                                               37
+OM API V7.0
+
+  1) OM 
+      BOOTUP 
+
+  2) 
+      
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <group id="1">
+      </group>
+</Control>
+
+
+
+ API 
+
+ Alt + 
+
+2.1.2.3 
+
+ API 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <menu id="1">
+            <voicefile>welcome</voicefile>
+            <repeat>3</repeat>
+            <infolength>5</infolength>
+            <exit>#</exit>
+
+      </menu>
+</Control>
+
+
+<>[]
+
+             
+
+               38
+OM API V7.0
+
+                          
+
+<menu id>    int           1~50
+[voicefile]  string
+                           dat  pcm 
+                          
+                          
+
+[repeat]     int           0~655350 
+
+                           0
+
+[infolength] int           1~255
+                           1
+                     
+                     OM 
+                     
+                     
+
+[exit]                    
+                          
+                           1~9A~D*#
+             char
+                          OM  
+                          
+                          
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Status>
+
+      <menu id="1">
+            <voicefile> welcome </voicefile>
+            <repeat>3</repeat>
+            <infolength>5</infolength>
+            <exit>#</exit>
+            <outer id="44" from="200" to="02167103750" trunk="02161208234"/>
+            <visitor id="46" from="13012345678" to="02161204000"/>
+
+      </menu>
+</Status>
+
+  outer  visitor 
+
+                                                                              39
+OM API V7.0
+
+ XML <!-- Empty
+Waiting List -->
+
+ API 
+ Alt + 
+
+2.1.3 (Hold/Unhold)
+
+ Hold  Unhold 
+2.1.3.1 Hold
+ API  API 
+Unhold
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Hold">
+
+      <ext id="200"/>
+</Control>
+
+
+                    
+
+  <ext id>  string  
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+
+                                                    40
+OM API V7.0
+
+Connection: close
+Content-Length: 0
+<!---->
+2.1.3.2 Unhold
+
+ API Hold
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Unhold">
+
+      <ext id="200"/>
+</Control>
+
+
+                    
+
+  <ext id>  string  
+
+
+HTTP/1.0 200 OK
+
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+
+Server:
+
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+
+2.1.4 (Mute/Unmute)
+
+
+
+
+                                         41
+OM API V7.0
+
+2.1.4.1 (Mute)
+
+ API 
+
+
+Unmute
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Mute">
+
+      <ext id="200"/>
+</Control>
+
+
+                    
+
+  <ext id>  string  
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+2.1.4.2 (Unmute)
+
+ API 
+
+
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Unmute">
+
+                                         42
+OM API V7.0
+
+      <ext id="200"/>
+</Control>
+
+
+                       
+
+  <ext id>  string     
+
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+
+2.1.5 (Monitor/Talk/Listen)
+
+2.1.5.1 (Monitor)
+
+ API 
+
+
+
+  1)  A  B 
+  2)  A  B  API
+  3)  A  B 
+
+
+
+1) ""
+2) ""
+3) 
+4) 
+
+                                                    43
+OM API V7.0
+
+  5)  OM  OM 
+      
+
+  6) 
+
+ OM  web >>/IP >
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Monitor">
+
+      <ext id="200"/>
+      <ext id="208"/>
+</Control>
+
+
+                    
+
+  <ext id>  string  
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+
+                                         44
+OM API V7.0
+
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+2.1.5.2 Talk
+
+ API 
+
+
+
+Rev2.1.5.119 
+
+
+
+  1)  A  B 
+  2)  A  API
+  3)  A  B  B 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Talk">
+
+      <ext id="201"/>
+</Control>
+
+
+                    
+
+  <ext id>  string  
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+
+                                                    45
+OM API V7.0
+
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+2.1.5.3 Listen
+
+ API 
+
+
+
+Rev2.1.5.119 
+
+
+
+  1)  A  B 
+  2)  A  API
+  3)  A  B 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Listen">
+
+      <ext id="201"/>
+</Control>
+
+
+                    
+
+  <ext id>  string  
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+
+                                                    46
+OM API V7.0
+
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+
+2.1.6 (Bargein)
+
+ API 
+
+
+  1)  A  B 
+  2)  A  B  API
+  3)  A 
+
+
+
+  1) ""
+  2) ""
+  3) 
+  4)  OM  OM 
+
+      
+  5) 
+
+      
+
+  47
+OM API V7.0
+
+
+ OM  web  >  > /IP  > 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Bargein">
+
+      <ext id="200"/>
+      <ext id="208"/>
+</Control>
+
+
+                    
+
+  <ext id>  string  
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+
+                                         48
+OM API V7.0
+
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+
+2.1.7 (Clear)
+
+ API  OM  API 
+
+
+
+  1) ext id
+  2) visitor/outer id
+  3) 
+
+
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Clear">
+
+      <ext id="200"/>
+</Control>
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Clear">
+
+      <visitor id="2"/>
+</Control>
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Clear">
+
+      <outer id="20"/>
+</Control>
+
+
+
+  49
+OM API V7.0
+
+                    
+
+<ext id>  String    
+                    
+
+  <visitor id> int  
+  <outer id> int    
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+
+2.2 Transfer
+
+ OM  Transfer 
+
+2.2.1 Connect
+
+Connect menu 
+2.2.1.1 
+ API 
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="200"/>
+      <ext id="208"/>
+</Transfer>
+
+                                                    50
+OM API V7.0
+
+
+
+                  
+
+<ext id>  string  
+                   API_CALLING 
+
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+2.2.1.2 
+
+ API 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="208"/>
+      <outer to="13012345678"/>
+</Transfer>
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="208"/>
+      <trunk id="50017"/>
+      <outer to="13012345678"/>
+</Transfer>
+
+
+
+                                                    51
+OM API V7.0
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="208"/>
+      <outer to="9,13012345678"/>
+</Transfer>
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="208"/>
+      <outer to="13012345678,,1"/>
+</Transfer>
+
+
+                      
+  <ext id>    string  
+  <outer to>  string  
+  [trunk id]  string   IP 
+
+
+  1)  9  IP 
+      ""
+
+  2) ",,1""1"",,"
+       1  V114 IP 
+      
+
+
+
+ IP 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <outer id="66" from="208" to="13012345678" trunk="50017" callid="8258"/>
+      <ext id="208"/>
+</Event>
+
+
+                                         52
+OM API V7.0
+
+ outer idtrunkcallid OM 
+"TRANSIENT"
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <outer from="208" to="13012345678"/>
+      <ext id="208"/>
+</Event>
+
+
+ API 
+
+ Alt + 
+
+2.2.1.3 
+
+ API 
+
+
+
+  1) OM "XXX"
+       XXX 
+
+  2)  API 
+       voicefile voicefile 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="14"/>
+      <ext id="200"/>
+</Transfer>
+"200 "
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="14"/>
+      <ext id="200"/>
+      <voicefile>silence+silence+connect</voicefile>
+</Transfer>
+
+  53
+OM API V7.0
+
+""
+
+
+                      
+
+<visitor id>  int     1~4096
+                      
+                       INVITE  INCOMING 
+
+<ext id>      string  
+
+[voicefile]   string  
+                       datpcm 
+                      "+"
+
+[AutoAnswer] string   IP 
+                       IP 
+                       IP 
+
+<voicefile> 10
+ 10 V2.1.5.113.2 
+
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <visitor id="14" from="13012345678" to="02161208234" callid="49226" />
+      <ext id="200" />
+</Event>
+
+
+
+ API 
+ Alt + 
+2.2.1.4 
+ API  OM 
+
+
+
+
+
+
+                                                                              54
+OM API V7.0
+
+
+
+  1) 
+  2)  API 
+
+      
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="3" />
+      <outer to="13012345678"/>
+</Transfer>
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="3" />
+      <outer to="13012345678" display="18201008888" />
+</Transfer>
+
+
+
+
+
+                        
+  <visitor id>  int     
+  <outer to>    string  
+  [display]             
+                string  
+
+1)  display  web URL  API_DISPLAYid624
+     yes
+
+2)  INCOMING 
+     display 
+
+                        55
+OM API V7.0
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <visitor id="46" from="13012345678" to="02161204000" callid="41006"/>
+      <outer to="02167103750"/>
+</Event>
+
+ API 
+ Alt + 
+2.2.1.5 
+ API menu
+
+  1) 
+  2)  menu OM 
+
+      
+
+
+
+1)  menu  voicefile OM  menu  voicefile
+       voicefile EndOfAnn 
+
+2) DTMF  menu 
+
+
+
+1)  menu  menu
+       menu  voicefile
+
+2) 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="41" />
+      <menu id="1"/>
+</Transfer>
+
+
+  56
+OM API V7.0
+
+
+
+                           
+
+<visitor                   
+                   int
+
+id>
+
+  <menu                    
+                      int
+
+  id>
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <visitor id="41" from="02167103750" to="02161204000" callid="41001"/>
+      <menu id="1" />
+</Event>
+
+
+
+ API 
+ Alt + 
+2.2.1.6 
+ API  OM 
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <outer id="14"/>
+      <ext id="200"/>
+</Transfer>
+
+
+
+                           
+
+<outer id> int             
+
+  <ext id>  string         
+
+
+<Event attribute="TRANSIENT">
+
+                                                                             57
+OM API V7.0
+
+      <outer id="14" from="200" to="13012345678" trunk="61208111" callid="8258"/>
+</Event>
+
+
+ API 
+
+ Alt + 
+2.2.1.7 
+ API  OM 
+ OM 
+
+
+
+
+  1) 
+  2)  API 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <outer id="14" />
+      <outer to="13012345678"/>
+</Transfer>
+
+
+
+
+
+                      
+
+  <outer id>  int     
+  <outer to>  string  
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+                                         58
+OM API V7.0
+
+      <outer id="14" from="200" to="02167103750" trunk="02161204000" callid="49174"
+/>
+
+      <outer to="13012345678"/>
+</Event>
+
+
+ API 
+ Alt + 
+2.2.1.8 
+ API menu
+
+  1) 
+  2)  menu OM 
+
+      
+
+
+
+  1)  menu  voicefile OM  menu 
+      voicefile voicefile EndOfAnn 
+
+  2) DTMF  menu 
+
+
+
+ menu  menu
+ menu  voicefile
+
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <outer id="41" />
+      <menu id="1"/>
+</Transfer>
+
+
+
+
+  59
+OM API V7.0
+
+                 
+
+<outer id>  int  
+
+<menu id>   int  
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <outer id="14" from="200" to="02167103750" trunk="02161204000"
+callid="49174" />
+
+      <menu id="1"/>
+</Event >
+
+
+
+ API 
+ Alt + 
+2.2.1.9 
+ API menu
+
+  1) 
+  2)  menu OM 
+
+      
+
+
+
+  1) 
+  2) 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <menu id="1"/>
+      <ext id="200"/>
+</Transfer>
+
+
+
+                                                                      60
+OM API V7.0
+
+                    
+
+<menu id> int       
+
+  <ext id>  string  
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+
+2.2.1.10 
+
+ API menu
+
+  1) 
+  2)  menu OM 
+
+      
+
+
+
+
+
+  1) 
+  2) 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+                                                    61
+OM API V7.0
+
+      <menu id="1"/>
+      <outer to="13012345678"/>
+</Transfer>
+
+
+
+
+
+                      
+
+<menu id> int         
+
+  <outer to>  string  
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <outer id="1" from="" to="13012345678" trunk="02161208234" callid="20481"/>
+      <menu id="1"/>
+</Event>
+
+
+
+ API 
+ Alt + 
+2.2.1.11 
+ API  OM  OM 
+
+
+
+
+
+
+
+
+1) 
+2)  IP  CB_TYPE 
+3)  OM 
+
+
+
+
+
+                                                                                   62
+OM API V7.0
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+    <outer to="13012345678"/>
+    <outer to="02167103750"/>
+</Transfer>
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <outer to="13012345678" display="50018"/>
+      <outer to="02167103750" display="50019"/>
+</Transfer>
+
+
+  
+
+<outer       string 
+to>
+
+  <display>  string   IP 
+                     API_DISPLAY  API_CPN 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <outer id="3" from="" to="13012345678" trunk="02161208234" callid="45059"/>
+</Event>
+
+
+
+ API 
+ Alt + 
+2.2.1.12 
+ API 
+
+
+
+
+                                                                                   63
+OM API V7.0
+
+
+Rev 2.1.5.117 
+
+
+
+
+
+
+
+
+<?xml version="1.0" encoding="udf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="200" />
+      <voicefile>welcome</voicefile>
+</Transfer>
+
+
+<?xml version="1.0" encoding="udf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="15" />
+      <voicefile>welcome</voicefile>
+</Transfer>
+
+
+<?xml version="1.0" encoding="udf-8" ?>
+<Transfer attribute="Connect">
+
+      <outer id="22" />
+      <voicefile>welcome</voicefile>
+</Transfer>
+
+
+  1) 
+  2)  IP 
+  3) 
+
+       silence <voicefile>silence+welcome</voicefile>
+
+
+
+  64
+OM API V7.0
+
+                       
+
+<ext id>       string  
+
+<visitor id>   int     
+
+<outer id>     int     
+
+  <voicefile>  string  
+                       
+
+HTTP/1.0 200 OK
+Date: Tue, 27 Jun 2017 02:51:12 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+
+2.2.2 Queue
+
+ API 
+
+
+
+
+
+
+  1) 
+  2) 
+
+2.2.2.1 
+ API  OM 
+
+1) 
+
+                         65
+OM API V7.0
+
+2) 
+      
+
+ Rev2.1.5.114 
+
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Queue">
+
+   <visitor id="1"/>
+   <ext id="200"/>
+</Transfer>
+
+
+                    
+
+<visitor id> int    
+
+  <ext id>  string  
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <visitor id="1" from="02167103750" to="02161208234" callid="16385"/>
+      <ext id="200"/>
+      <state>wait</state>
+</Event>
+
+<state>wait</state>
+
+
+
+
+ API 
+ Alt + 
+2.2.2.2 
+ API OM 
+/
+/
+
+                      66
+OM API V7.0
+
+  1) 
+      
+      
+
+  2) 
+      
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Queue">
+
+   <visitor id="1"/>
+   <group id="1"/>
+</Transfer>
+
+
+                  
+
+<visitor id> int  
+
+  <group id> int  
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <visitor id="1" from="13012345678" to="02161208234" callid="20481"/>
+      <group id="1"/>
+</Event>
+
+
+
+ API 
+ Alt + 
+
+2.2.3 Conference
+
+ API 
+
+
+1)  A  B 
+2)  A 
+
+                                                                            67
+OM API V7.0
+
+  3)  A  C 
+  4)  API  A  ABC 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Conference">
+
+      <ext id="212"/>
+</Transfer>
+
+
+                    
+
+  <ext id>  string  
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+
+
+
+ 1 212  213
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="212"/>
+      <ext id="213"/>
+</Transfer>
+ 2 213 212 213 
+
+                                                    68
+OM API V7.0
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Hold">
+
+      <ext id="212"/>
+</Control>
+ 3212  214
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="212"/>
+      <ext id="214"/>
+</Transfer>
+ 4 Conference 212  213214 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Conference">
+
+      <ext id="212"/>
+</Transfer>
+
+2.3 Manage
+
+Manage
+
+
+2.3.1 
+
+ API 
+
+
+Rev 2.1.5.124 
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Manage attribute="Query" >
+
+      <voicefile/>
+</Manage>
+
+
+                                         69
+OM API V7.0
+
+                      
+
+<voicefile> string    
+                    
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Status>
+<voicefile>user_file1.pcm|user_file2.pcm|fring2.dat|busytone.dat|ringback.dat|jakevoic
+e_en3.pcm|jakevoice_en2.pcm|jakevoice_en.pcm|jakevoice3.pcm|jakevoice2.pcm|jak
+evoice.pcm|tts_file.dat|welcome1.pcm|tts_file.pcm|gateway.pcm|hangup.pcm|fring2.pc
+m|NewMorning.pcm|dnd.pcm|account.pcm|bdomestic.pcm|7_tip.pcm|binternal.pcm|dot
+_tip.pcm|hangup2.pcm|vm_prompt.pcm|reenter.pcm|2_tip.pcm|record.pcm|busytone.p
+cm|waiting.pcm|tryagain.pcm|blocal.pcm|nonumber.pcm|6_tip.pcm|dialtone_417.pcm|I
+VR1.pcm|IVR2.pcm|IVR3.pcm|IVR4.pcm|IVR5.pcm|IVR6.pcm|IVR7.pcm|IVR8.pcm|IV
+R9.pcm|lock.pcm|silence.pcm|callwaiting.pcm|1_tip.pcm|wrong.pFrom[192.168.130.15
+2:80]:
+cm|vm_no.pcm|setting.pcm|dialtone.pcm|netmask.pcm|block.pcm|offhour.pcm|cancel.
+pcm|enable.pcm|webport.pcm|noanswer.dat|... </voicefile>
+</Status>
+
+2.3.2 
+
+ API 
+
+
+
+Rev 2.1.5.124 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Manage attribute="Remove" >
+
+      <voicefile>user_file1.pcm|user_file2.pcm</voicefile>
+</Manage>
+
+
+                    
+
+                                                            70
+OM API V7.0
+
+                      
+              string  "|"
+<voicefile>
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="OK">
+</Event>
+OM 
+
+
+2.4 Accept
+
+ API OM 
+ API ----INVITE 
+ 5 
+
+
+
+  1) Accept OM  Accept API API
+      OM 
+
+  2) Clear OM  Clear
+      APIOM 
+
+
+
+ OM 
+  Accept 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Notify attribute="Accept">
+
+      <visitor id="1"/>
+</Notify>
+
+
+                      
+<visitor id>  int     
+
+                           71
+OM API V7.0
+
+
+
+HTTP/1.0 200 OK
+Date: Wed, 22 Feb 2017 08:04:44 GMT
+Server:
+X-Frame-Options:DENY
+Cache-Control:no-cache
+Pragma:no-cache
+Expires:-1
+Access-Control-Allow-Headers: accept, Content-Type
+Access-Control-Allow-Origin: (null)
+Connection: close
+Content-Length: 0
+<!---->
+
+2.5 
+
+ OM OM 
+
+
+ OM
+
+2.5.1 
+
+ OM OM 
+
+
+2.5.1.1 (BOOTUP)
+
+ OM OM 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BOOTUP">
+</Event>
+2.5.1.2 OM (CONFIG_CHANGE)
+
+ OM  web OM 
+ OM 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+
+  72
+OM API V7.0
+
+<Event attribute="CONFIG_CHANGE">
+</Event>
+
+2.5.2 
+
+OM 
+
+
+(IDLE)BUSY(ONLINE)(OFFLINE)
+
+2.5.2.1 BUSY
+OM 
+
+IP  BUSY 
+
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BUSY">
+
+   <ext id="208" />
+</Event>
+2.5.2.2 IDLE
+OM 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="IDLE">
+
+   <ext id="208" />
+</Event>
+2.5.2.3 ONLINE
+ IP  IP OM 
+
+
+ IP 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="ONLINE" RegisterIP="10.129.91.202" >
+
+   <ext id="208" />
+</Event>
+
+  73
+OM API V7.0
+
+2.5.2.4 OFFLINE
+ IP  OM 
+ IP 
+ OFFLINE 
+
+  1) IP 
+  2)  IP 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="OFFLINE">
+
+   <ext id="208" />
+</Event>
+
+2.5.3 
+
+OM 
+2.5.3.1 (RING)
+OM 
+
+
+  1) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="RING">
+
+   <ext id="200" />
+   <visitor id="22" from="13012345678" to="02161208234" callid="16408" />
+</Event>
+
+  2) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="RING ">
+
+   <ext id="200" />
+   <ext id="208" />
+</Event>
+
+                                                                           74
+OM API V7.0
+
+  3)  API  "" 
+      
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="RING ">
+
+   <ext id="200" />
+   <outer id="22" from="200" to="13012345678" trunk="02161208234" callid="16406" />
+</Event>
+
+  4)  API "
+      "
+
+ <?xml version="1.0" encoding="utf-8" ?>
+ <Event attribute="RING ">
+
+    <ext id="200" />
+    <visitor from="" />
+ </Event>
+
+  5) menu 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="RING">
+
+   <ext id="200" />
+   <menu id="1" />
+</Event>
+2.5.3.2 (ALERT)
+/OM 
+
+
+
+  1) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="ALERT">
+
+   <visitor id="22" from="13012345678" to="02161208234" callid="16406" />
+   <ext id="200" />
+</Event>
+
+  75
+OM API V7.0
+
+  2) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="ALERT">
+
+   <ext id="200" />
+   <outer to="13012345678" />
+</Event>
+
+  3) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="ALERT">
+
+   <ext id="200" />
+   <ext id="208" />
+</Event>
+
+  4) Menu 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="ALERT">
+
+   <outer id="22" from="" to="13012345678" trunk="02161208234" callid="16406" />
+</Event>
+2.5.3.3 (ANSWER)
+
+OM 
+
+
+
+  1) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="ANSWER">
+
+   <ext id="200" />
+   <ext id="208" />
+</Event>
+
+  2) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="ANSWER">
+
+                                                                                  76
+OM API V7.0
+
+   <ext id="200" />
+   <visitor id="31" from="13012345678" to="02161208234" callid="16417" />
+</Event>
+2.5.3.4 (ANSWERED)
+OM 
+
+
+  1) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="ANSWERED">
+
+   <outer id="34" from="200" to="13012345678" trunk="02161208234" callid="16418" />
+   <ext id="200" />
+</Event>
+
+  2) :
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="ANSWERED">
+
+   <ext id="200" />
+   <ext id="208" />
+</Event>
+2.5.3.5  (BYE)
+ OM 
+
+
+  1) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BYE">
+
+   <visitor id="42" from="13012345678" to="02161208234" callid="16426" />
+   <ext id="200" />
+</Event>
+
+  2) 
+
+  77
+OM API V7.0
+
+ 1
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BYE">
+<ext id="200" />
+<outer to="13012345678" />
+</Event>
+
+   2
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BYE">
+<outer id="38" from="200" to="13012345678" trunk="02161208234" callid="16422" />
+</Event>
+
+  3) :
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BYE">
+
+   <visitor id="50" from="02167103750" to="02161204000" callid="49202" />
+   <outer id="51" from="200" to="13012345678" trunk="02161208234" callid="49202" />
+</Event>
+
+  4)  BYE :
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BYE">
+
+   <outer id="48" from="" to="13012345678" trunk="28900928" callid="49200" />
+</Event>
+2.5.3.6  (DIVERT)
+
+ OM /OM 
+
+
+
+  1)  13012345678 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DIVERT">
+
+   <visitor id="5" from="13012345678" to="204" callid="12293" />
+
+                                                                               78
+OM API V7.0
+
+</Event>
+
+  2)  208 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DIVERT">
+
+   <ext id="208" />
+</Event>
+2.5.3.7 TRANSIENT
+TransferOM 
+
+
+OM  outer idtrunkcallid
+
+
+IP 
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+      <outer id="66" from="208" to="13012345678" trunk="61208111" callid="8258"/>
+      <ext id="208"/>
+</Event>
+FAILED
+
+ API OM 
+
+
+  1)  OM API 
+  2) 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="FAILED">
+
+      <called id=" number "...... />
+      <err code="number" reason="failed reason " />
+</Event>
+
+  79
+OM API V7.0                              
+
+                                         
+
+                                         
+  <err code="1" reason="temp failure"    
+  />                                     
+  <err code="2" reason="restricted" />   
+  <err code="3" reason=" offline " />    
+  <err code="4" reason="other call" />   
+  <err code="5" reason="no circuit" />   
+  <err code="6" reason="busy" />
+  <err code="7" reason="not exist" />
+  <err code="8" reason="offline" />
+
+
+  1) IP 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="FAILED">
+
+   <ext id="208" />
+   <err code="8" reason="offline" />
+</Event>
+
+  2)  208 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="FAILED">
+
+   <ext id="200" />
+   <ext id="208" />
+   <err code="4" reason="other call" />
+</Event>
+
+2.5.4 
+
+ API 
+
+                                           80
+OM API V7.0
+
+ OM 
+
+  1)  OM 
+  2) OM ""
+  3) OM ""
+  4) 
+
+
+
+  1) OM 
+      INVITE 
+       OM  Accept API  OM
+       Clear API 
+      INVITE  OM 
+      API_RESPONSE_TO  5s 1-120s 30s
+      
+
+  2) OM 
+       INVITE 
+
+
+
+  1) OM 
+      INCOMING 
+       Transfer API 
+      
+      INCOMING  OM 
+      API_RESPONSE_TO  5s 1-120s 30s
+      
+
+      Rev2.1.5.112 
+      OM 
+      
+
+  2) OM 
+      INCOMING 
+
+  81
+OM API V7.0
+
+2.5.4.1 (INVITE)
+
+""OM 
+ INVITE 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="INVITE">
+
+    <trunk id="02161204000" />
+    <visitor id="31" from="13012345678" to="02161204000" callid="36895" />
+</Event>
+2.5.4.2 (INCOMING)
+
+""OM 
+ INCOMING 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="INCOMING">
+
+    <trunk id="02161204000" />
+    <visitor id="31" from="13012345678" to="02161204000" callid="36895" />
+</Event>
+
+2.5.5 (DTMF)
+
+
+
+//menu menu 
+OM 
+
+ OM web IVR DTMF 
+*66*67  DTMF 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DTMF">
+
+      <visitor id="4" from="13012345678" to="02161208234" callid="36868">
+            <info>12345</info>
+            <menu id="1" />
+
+      </visitor>
+</Event>
+
+  82
+OM API V7.0
+
+
+
+            
+
+<visitor |  
+outer>
+
+<id>        
+
+<from>      
+
+<to>        
+
+<callid>    
+
+[trunk]     
+
+<info>      
+
+  [menu]    
+
+
+ 1OM 
+ 1  5 #
+12345
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DTMF">
+
+      <visitor id="4" from="13012345678" to="02161208234" callid="36868">
+            <info>12345</info>
+            <menu id="1" />
+
+      </visitor>
+</Event>
+
+ 2OM 
+ 1  5 # 200#
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DTMF">
+
+      <visitor id="4" from="13012345678" to="02161208234" callid="36868">
+            <info>200#</info>
+            <menu id="1" />
+
+      </visitor>
+</Event>
+
+              83
+OM API V7.0
+
+ 3OM 
+ 1  5 #
+12345
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DTMF">
+
+      <outer id="4" from="200" to="13012345678" callid="68671" trunk="02161208234">
+            <info>12345</info>
+            <menu id="1" />
+
+      </outer>
+</Event>
+
+2.5.6 (EndOfAnn)
+
+menuOM  menu (voicefile)
+OM 
+
+ OM  EndOfAnn 
+
+
+
+ menu
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="EndOfAnn">
+
+      <visitor id="67" from="13012345678" to="208" callid="32835" />
+      <menu id="1" />
+</Event>
+ menu
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="EndOfAnn">
+
+      <outer id="4" from="200" to="13012345678" callid="68671" trunk="02161208234" />
+      <menu id="1" />
+</Event>
+ menu
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="EndOfAnn">
+
+      <ext id="200" />
+      <menu id="1" />
+
+  84
+OM API V7.0
+
+</Event>
+
+
+            
+
+<visitor >  
+outer>
+
+<id>        
+
+<from>      
+
+<to>        
+
+<callid>    
+
+[trunk]     
+
+<info>      
+
+<menu id>   
+
+2.5.7 QUEUE
+
+OM 
+
+
+:
+
+Rev2.1.5.118 
+
+ API 
+
+
+:
+
+  1) 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="QUEUE">
+
+ <ext id="200" />
+ <waiting group="6" count="1" />
+</Event>
+
+                                         85
+OM API V7.0
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="QUEUE">
+
+ <visitor id="77" from="18201008888" to="888" callid="45135" />
+ <waiting group="6" count="2" />
+</Event>
+
+  2) 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="QUEUE">
+
+ <ext id="200" />
+ <waiting group="7" count="0" reason="offline" />
+</Event>
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="QUEUE">
+
+ <visitor id="77" from="18201008888" to="888" callid="45135" />
+ <waiting group="7" count="0" reason="offline" />
+</Event>
+
+  3) 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="QUEUE">
+
+ <ext id="200" />
+ <waiting group="7" count="30" reason="full" />
+</Event>
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="QUEUE">
+
+ <visitor id="2" />
+
+                                                                 86
+OM API V7.0
+
+ <waiting group="7" count="30" reason="full" />
+</Event>
+:
+
+                        
+  <ext id>      string  
+  <waiting      int     
+  group>                 50 
+                int      1~30 30 
+  <count>       int     
+                string  
+  <visitor id>  string  
+  <from>        string   visitor 
+                        
+  <to>                  offlinefull
+
+  <reason>
+
+
+1)  30  30 
+2) Waiting group 
+3) OM   API 
+
+    
+
+2.6 
+
+ Alt + 
+ OM 
+OM 
+CDR  6  IN OU FI FW
+ LO CB
+
+
+IN 
+
+                                                 87
+OM API V7.0
+
+  1)  IN 
+  2)  IN  LO 
+
+LO 
+
+  1)  LO 
+  2)  LO 
+
+       CDR
+
+OU 
+ OU 
+
+FI 
+ FI 
+
+FW 
+ FW 
+
+CB 
+ CB 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Cdr id="value">
+
+   <callid> value </callid>
+   <visitor|outer id=" value " />
+   <TimeStart> value </TimeStart>
+   <Type> value </Type>
+   <Route> value </Route>
+   <CPN> value </CPN>
+   <CDPN> value </CDPN>
+   <TimeEnd> value </TimeEnd>
+   <Duration> value </Duration>
+   <TrunkNumber> value </TrunkNumber>
+   <Recording> value </Recording>
+   <RecCodec>PCMU</RecCodec>
+</Cdr>
+
+  88
+OM API V7.0
+
+
+
+                              
+<Cdr id>              string
+<callid>              int      id
+[visitor | outer id]  int
+<type>                string  
+<Route>               string
+<TimeStart>           string   
+<TimeEnd>             string  
+<CPN>                 string
+<CDPN>                string  IN/OU/FI/FW
+<Duration>            int     /LO/CB
+<TrunkNumber>         string
+                              IPIP /XO/IC/OP
+[Recording]           string
+                              
+[RecCodec]            string
+                              
+
+                              
+
+                              
+
+                               0 
+
+                              
+
+                              /
+                              
+                              1.__-_
+                              .wav
+                              2.__-_
+                               cd.wav
+                              3.__-_
+                              _cg.wav
+                              cg cd 
+                              
+
+                              G729
+                              G711(PCMAPCMU)
+                              G711  pcm 
+                               wav G729
+
+                              89
+OM API V7.0
+
+   
+
+                                            send  recv 
+                                            dat 
+                                           
+
+2.6.1 (IN)
+
+ IP  2  IN 
+
+1)  IN  18201008888  200 2 
+     200 
+
+ <?xml version="1.0" encoding="utf-8" ?>
+ <Cdr id="2820170309162713-0">
+
+     <callid>32818</callid>
+     <visitor id="48" />
+     <TimeStart>20170309162708</TimeStart>
+     <Type>IN</Type>
+     <Route>IP</Route>
+     <CPN>18201008888</CPN>
+     <CDPN>200</CDPN>
+     <TimeEnd>20170309162713</TimeEnd>
+     <Duration>2</Duration>
+     <TrunkNumber>888</TrunkNumber>
+
+<Recording>20170309/18201008888_200_20170309_162711_8032_cd.wav</Recor
+ding>
+
+   <RecCodec>G729</RecCodec>
+</Cdr>
+
+2)  IN  18201008888  888 17 
+     888  888 
+
+ <?xml version="1.0" encoding="utf-8" ?>
+ <Cdr id="2920170309162714-0">
+
+     <callid>32816</callid>
+     <visitor id="48" />
+     <TimeStart>20170309162657</TimeStart>
+
+             90
+OM API V7.0
+
+       <Type>IN</Type>
+       <Route>IP</Route>
+       <CPN>18201008888</CPN>
+       <CDPN>888</CDPN>
+       <TimeEnd>20170309162714</TimeEnd>
+       <Duration>17</Duration>
+       <TrunkNumber>888</TrunkNumber>
+
+    <Recording>20170309/18201008888_888_20170309_162657_8030_cd.wav</Recor
+    ding>
+
+       <RecCodec>G729</RecCodec>
+    </Cdr>
+ 2  IN  LOLO 
+
+  1)  IN  18201008888  200 4 
+       200 
+
+    <?xml version="1.0" encoding="utf-8" ?>
+    <Cdr id="3120170309162952-0">
+
+       <callid>32820</callid>
+       <visitor id="51" />
+       <TimeStart>20170309162945</TimeStart>
+       <Type>IN</Type>
+       <Route>XO</Route>
+       <CPN>18201008888</CPN>
+       <CDPN>200</CDPN>
+       <TimeEnd>20170309162952</TimeEnd>
+       <Duration>4</Duration>
+       <TrunkNumber>02161205555</TrunkNumber>
+
+    <Recording>20170309/18201008888_200_20170309_162948_8034_cd.wav</Recor
+    ding>
+
+       <RecCodec>PCMU</RecCodec>
+    </Cdr>
+
+  2)  LO  18201008888  200 6 
+       02161205555 
+
+  91
+OM API V7.0
+
+     <?xml version="1.0" encoding="utf-8" ?>
+     <Cdr id="5820170309175319-0">
+     <callid>32861</callid>
+     <visitor id="93" />
+     <TimeStart>20170309175311</TimeStart>
+     <Type>LO</Type>
+     <Route>IC</Route>
+     <CPN>18201008888</CPN>
+     <CDPN>200</CDPN>
+     <TimeEnd>20170309175319</TimeEnd>
+     <Duration>6</Duration>
+     <TrunkNumber></TrunkNumber>
+     <Recording>20170309/18201008888_02161205555_20170309_175313_805D_cg.w
+     av</Recording>
+     <RecCodec>PCMU</RecCodec>
+     </Cdr>
+
+2.6.2 (OU)
+
+ OU 
+
+  1)  CDR 200  18201008888 12 
+      
+
+    <?xml version="1.0" encoding="utf-8" ?>
+    <Cdr id="2020170309161117-0">
+
+       <callid>32801</callid>
+       <outer id="34" />
+       <TimeStart>20170309161101</TimeStart>
+       <Type>OU</Type>
+       <Route>XO</Route>
+       <CPN>200</CPN>
+       <CDPN>18201008888</CDPN>
+       <TimeEnd>20170309161117</TimeEnd>
+       <Duration>12</Duration>
+       <TrunkNumber>02161205555</TrunkNumber>
+       <Recording>20170309/200_18201008888_20170309_161105_8021_cg.wav</Rec
+    ording>
+       <RecCodec>PCMU</RecCodec>
+
+  92
+OM API V7.0
+
+    </Cdr>
+
+  2) menu  CDRmenu  18201008888 4 
+      
+
+      <?xml version="1.0" encoding="utf-8" ?>
+      <Cdr id="2520170309162028-0">
+
+         <callid>32809</callid>
+         <outer id="41" />
+         <TimeStart>20170309162021</TimeStart>
+         <Type>OU</Type>
+         <Route>IP</Route>
+         <CPN></CPN>
+         <CDPN>18201008888</CDPN>
+         <TimeEnd>20170309162028</TimeEnd>
+         <Duration>4</Duration>
+         <TrunkNumber>888</TrunkNumber>
+
+      <Recording>20170309/888_18201008888_20170309_162024_8029_cg.wav</Reco
+      rding>
+
+         <RecCodec>PCMU</RecCodec>
+      </Cdr>
+
+2.6.3 (LO)
+
+   2  LO  ININ 
+
+  1)  200  LO  200  212 13 
+       200 
+
+    <?xml version="1.0" encoding="utf-8" ?>
+    <Cdr id="5720170309175055-0">
+
+       <callid>32858</callid>
+       <TimeStart>20170309175037</TimeStart>
+       <Type>LO</Type>
+       <Route>IC</Route>
+       <CPN>200</CPN>
+       <CDPN>212</CDPN>
+       <TimeEnd>20170309175055</TimeEnd>
+
+  93
+OM API V7.0
+
+       <Duration>13</Duration>
+       <TrunkNumber></TrunkNumber>
+       <Recording>20170309/200_212_20170309_175042_805A_cg.wav</Recording>
+       <RecCodec>PCMU</RecCodec>
+    </Cdr>
+
+  2)  212  IN  200  212 4 
+      212 
+
+      <?xml version="1.0" encoding="utf-8" ?>
+      <Cdr id="2220170309161649-0">
+
+         <callid>32806</callid>
+         <TimeStart>20170309161641</TimeStart>
+         <Type>IN</Type>
+         <Route>IC</Route>
+         <CPN>200</CPN>
+         <CDPN>212</CDPN>
+         <TimeEnd>20170309161649</TimeEnd>
+         <Duration>4</Duration>
+         <TrunkNumber></TrunkNumber>
+         <Recording>20170309/200_212_20170309_161644_8026_cd.wav</Recording>
+         <RecCodec>PCMU</RecCodec>
+      </Cdr>
+
+2.6.4 (FI/FW)
+
+ FI 
+
+ FI  02167103750  200 200 
+ 201  02167103750  201  4 
+
+ <?xml version="1.0" encoding="utf-8" ?>
+ <Cdr id="5820821018163856-0">
+
+    <callid>90</callid>
+    <visitor id="89" />
+    <TimeStart>20821018163827</TimeStart>
+    <Type>FI</Type>
+    <Route>IC</Route>
+    <CPN>02167103750</CPN>
+    <CDPN>200</CDPN>
+
+  94
+OM API V7.0
+
+    <TimeEnd>20821018163856</TimeEnd>
+    <Duration>4</Duration>
+    <TrunkNumber>02161208234</TrunkNumber>
+ </Cdr>
+ FI  FW 
+
+  1)  FI  02167103750  200 200 
+       13012345678  02167103750  13012345678  4 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Cdr id="5820821018163856-0">
+
+   <callid>90</callid>
+   <visitor id="89" />
+   <TimeStart>20821018163827</TimeStart>
+   <Type>FI</Type>
+   <Route>IC</Route>
+   <CPN>02167103750</CPN>
+   <CDPN>200</CDPN>
+   <TimeEnd>20821018163856</TimeEnd>
+   <Duration>4</Duration>
+   <TrunkNumber>02161208234</TrunkNumber>
+</Cdr>
+
+  2)  FW  02167103750  200 200 
+       13012345678  02167103750  13012345678  4 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Cdr id="5920821018163856-0">
+
+   <callid>90</callid>
+   <visitor id="89" />
+   <TimeStart>20821018163827</TimeStart>
+   <Type>FW</Type>
+   <Route>XO</Route>
+   <CPN>200</CPN>
+   <CDPN>13012345678</CDPN>
+   <TimeEnd>20821018163856</TimeEnd>
+   <Duration>4</Duration>
+
+  95
+OM API V7.0
+
+   <TrunkNumber></TrunkNumber>
+</Cdr>
+
+2.6.5 (CB)
+
+ CB 
+
+  1)  CB  13012345678  02167103750
+       9 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Cdr id="420170328135454-0">
+
+   <MAC>00:0E:A9:3D:00:0C</MAC>
+   <callid>20484</callid>
+   <outer id="4" />
+   <TimeStart>20170328135442</TimeStart>
+   <Type>CB</Type>
+   <Route>IP</Route>
+   <CPN>13012345678</CPN>
+   <CDPN>02167103750</CDPN>
+   <TimeEnd>20170328135454</TimeEnd>
+   <Duration>9</Duration>
+   <TrunkNumber>50015</TrunkNumber>
+<Recording>20170328/50015_02167103750_20170328_135445_5004_cg.wav</Record
+ing>
+   <RecCodec>PCMU</RecCodec>
+</Cdr>
+
+  2)  CB  13012345678  02167103750
+       6 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Cdr id="520170328135455-0">
+
+   <MAC>00:0E:A9:3D:00:0C</MAC>
+   <callid>20484</callid>
+   <outer id="5" />
+   <TimeStart>20170328135445</TimeStart>
+   <Type>CB</Type>
+   <Route>IP</Route>
+
+  96
+OM API V7.0
+
+   <CPN></CPN>
+   <CDPN>02167103750</CDPN>
+   <TimeEnd>20170328135455</TimeEnd>
+   <Duration>6</Duration>
+   <TrunkNumber>50016</TrunkNumber>
+<Recording>20170328/50016_02167103750_20170328_135449_5005_cg.wav</Record
+ing>
+   <RecCodec>PCMU</RecCodec>
+</Cdr>
+
+  97
+OM API V7.0
+
+             3 
+
+
+
+3.1 
+
+CRM /Web 
+
+
+3.1.1 
+
+
+
+CRM 
+
+
+3.1.2 
+
+  1) /web 
+      
+
+  2) 
+      
+      ext id
+
+  3)  HTTP  API  OMOM 
+      
+
+  4) OM 
+
+             98
+OM API V7.0
+
+3.1.3 OM API 
+
+
+
+  1) ----
+  2)  ----
+ SIP 
+
+""""
+
+  1)  API 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+   <ext id="200"/>
+   <ext id="208"/>
+</Transfer>
+
+  2)  API 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+   <ext id="208"/>
+   <outer to="13012345678"/>
+</Transfer>
+
+3.2 /
+
+
+
+
+
+
+
+  99
+OM API V7.0
+
+3.2.1 
+
+  1) 
+      OM 
+
+  2) 
+      
+
+
+
+
+
+ 8 RINGALERTANSWERANSWERED
+BYEDIVERTTRANSIENTFAILEDRINGALERTTRANSIENT
+
+3.2.2 
+
+ ext  visitor  RING 
+
+
+
+ 13012345678  200 200 :
+
+<?xml version="1.0" encoding="utf-8" ?>                     callid="16408" />
+<Event attribute="RING">
+
+      <ext id="200" />
+      <visitor id="22" from="13012345678" to="02161208234"
+</Event>
+
+                                                                               100
+OM API V7.0
+
+3.2.3 
+
+ outer  ext  ALERT  TRNASIENT 
+
+  1) TRANSIENT 
+  2) ALERT  SIP 
+
+
+ TRANSIENT  ALERT
+
+
+
+
+  1)  200  13012345678OM :
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="TRANSIENT">
+
+ <outer id="2" from="200" to="13012345678" trunk="306" callid="16386" />
+ <ext id="200" />
+</Event>
+
+  2)  200  13012345678OM 
+      
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="ALERT">
+
+ <outer id="2" from="200" to="13012345678" trunk="306" callid="16386" />
+ <ext id="200" />
+</Event>
+
+3.2.4 B/S 
+
+ API  HTTP
+
+----WebSocket 
+
+  101
+OM API V7.0
+
+3.3  IVR
+
+ IVR 
+OM API  IVR (menu)
+
+3.3.1 
+
+
+ OM  IVR 
+
+
+3.3.2  API 
+
+
+
+  1) INCOMING ()
+      OM  INCOMING 
+       API 
+
+  2) DTMF  menu  menu 
+      OM 
+
+  3) EndOfAnn  menu menu 
+      OM 
+
+
+
+  1) Assign menu
+      
+
+  2) Connect 
+      
+
+  102
+OM API V7.0
+
+3.3.3  IVR 
+
+3.3.4 
+
+ IVR 
+
+
+  1)  DTMF  info  T 
+      
+
+  2)  DTMF  info 
+      
+
+             103
+OM API V7.0
+
+
+
+  1)  DTMF 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DTMF">
+
+      <visitor id="4" from="13012345678" to="02161208234" callid="36868">
+            <info>T</info>
+            <menu id="1" />
+
+      </visitor>
+</Event>
+
+  2)  DTMF 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DTMF">
+
+      <visitor id="4" from="13012345678" to="02161208234" callid="36868">
+            <info>1234T</info>
+            <menu id="1" />
+
+      </visitor>
+</Event>
+:
+
+ menu
+
+ menu
+
+---- 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="41" />
+      <menu id="10"/>
+      <voicefile>input_wronginput_id_card_no</voicefile>
+</Transfer>
+
+  104
+OM API V7.0
+
+
+
+  1)  menu  voicefile OM  menu 
+       voicefile voicefile EndOfAnn
+      
+
+  2) DTMF  menu infolength  exit  menu
+      
+
+  3)  voicefile 
+
+
+
+menu 10 :
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <menu id="10">
+            <voicefile>input_id_card_no</voicefile>
+            <repeat>1</repeat>
+            <infolength>20</infolength>
+            <exit>#</exit>
+
+      </menu>
+</Control>
+ input_id_card_no ""
+
+  1)  menu ""
+      "123#" DTMF 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DTMF">
+
+      <visitor id="41" from="13012345678" to="02161208234" callid="36868">
+            <info>123#</info>
+            <menu id="1" />
+
+      </visitor>
+</Event>
+
+  2)  menu 10
+      voicefile  input_wronginput_id_card_no ( input_wrong
+      "") 
+
+             105
+OM API V7.0
+
+ menu 10"
+"
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="41" />
+      <menu id="10"/>
+      <voicefile>input_wronginput_id_card_no</voicefile>
+</Transfer>
+
+  3) "410410199001010101#"
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DTMF">
+
+      <visitor id="41" from="13012345678" to="02161208234" callid="36868">
+            <info>410410199001010101#</info>
+            <menu id="1" />
+
+      </visitor>
+</Event>
+
+
+3.4 
+
+""""
+
+
+
+  1) OM  INVITE 
+       Accept 
+       Clear  5 
+       OM 
+
+  2) OM 
+
+  106
+OM API V7.0
+
+
+
+
+
+             107
+OM API V7.0
+
+ API
+
+  1) INVITE ()
+  2) Accept ()
+  3) Clear ()
+
+3.5 
+
+3.5.1 
+
+
+
+
+
+
+
+3.5.2 
+
+
+ OM API 
+
+3.5.3 
+
+
+
+3.5.4 
+
+  1)  OM  INVITE 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="INVITE">
+
+    <trunk id="02161204000" />
+    <visitor id="31" from="13012345678" to="02161204000" callid="36895" />
+</Event>
+visitor from visitor id trunk id 
+
+
+  2)  INVITE 
+      
+
+  108
+OM API V7.0
+
+  3)  Accept  OM 
+      
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Notify attribute="Accept">
+<visitor id="31"/>
+</Notify>
+visitor id  INVITE  visitor id
+ Accept  OM  1 
+
+
+ 1:
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Notify attribute="Accept">
+<visitor id="31"/>
+</Notify>
+ 2: OM  1 
+ 3:
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+   <visitor id="31"/>
+   <ext id="200"/>
+</Transfer>
+ext id 
+
+3.6 
+
+ trunk id 
+
+3.6.1 
+
+/IP 
+
+
+
+
+  109
+OM API V7.0
+
+ >  > "
+"
+
+
+
+OM  9  SIP  13012345678
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="208"/>
+      <outer to="9,13012345678"/>
+</Transfer>
+
+3.6.2  trunk id 
+
+Rev2.1.5.109 
+
+
+
+ API <trunk id>
+
+ 888
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="208"/>
+
+  110
+OM API V7.0
+
+      <trunk id="888" />
+      <outer to="13012345678"/>
+</Transfer>
+
+
+
+                                 
+
+<ext id>    string               
+
+<outer to>  string               
+
+[trunk id]  string                IP 
+
+
+
+
+
+
+ trunk id 
+display 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+    <outer to="13012345678" display="50018" />
+    <outer to="02167103750" display="50019" />
+</Transfer>
+
+
+                    
+            string
+<outer              
+to>
+                     IP 
+<display> string    API_DISPLAY  API_CPN 
+
+3.7 
+
+3.7.1 
+
+1) 
+2) ""
+
+                                       111
+OM API V7.0
+
+ 3) """"
+     
+
+ 4) 
+ 5) 
+
+     
+
+3.7.2 
+
+
+
+  112
+OM API V7.0
+
+
+
+
+
+  1)  PC 
+  2)  api  OM  xml menu
+
+      
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <menu id="1"/>
+      <ext id="212"/>
+</Transfer>
+
+  3)  ANSWER 
+       5  menu 
+
+<?xml version="1.0" encoding="utf-8" ?>
+
+             113
+OM API V7.0
+
+<Event attribute="ANSWER">
+      <ext id="212" />
+      <menu id="1"/>
+
+</Event>
+
+  4) 
+
+3.8 API+TTS 
+
+ Alt + 
+ TTS  TTS
+ TTS  OM API 
+"1 ""
+ 300 "
+
+
+
+ Rev 2.1.5.109.18  bin 
+ wget wget 1.9.2 4007779719  4006172700
+
+
+
+
+
+ TTS  OM 
+ pcm
+
+ TTS  demo
+
+  114
+OM API V7.0
+
+TTS 
+
+
+
+
+
+TTS 
+
+POST /xml HTTP/1.1
+Host: tts.newrocktech.com:9000
+Cache-Control: no-cache
+
+                                115
+OM API V7.0
+
+Content-Type: text/xml
+Content-Length: 195
+
+<?xml version="1.0" encoding="utf-8"?>
+<Control attribute="TTSConvert">
+
+      <content> 300 </content>
+      <lang>ch_female</lang>
+      <speed>5</speed>
+      <volume>5</volume>
+      <wav>0</wav>
+      <pcm>1</pcm>
+      <dat>0</dat>
+</Control >
+
+
+
+<>[]
+| 
+
+                        
+
+<content>               ( utf8 ), 130 
+
+<speed>                 1~9
+
+<volume>                1~9
+
+<lang>                   ch_female | ch_male | en_female
+                         |  | 
+
+<wav>    wav 01
+
+[pcm]    pcm 01
+
+[dat]    dat 01
+
+TTS 
+
+<?xml version="1.0" encoding="utf-8"?>
+<Event attribute="OK">
+<wav_url>http://tts.newrocktech.com:9880/wav/20170203/1486091400698.wav</wav_url
+>
+<pcm_url>http://tts.newrocktech.com:9880/wav/20170203/1486091400698.pcm</pcm_ur
+
+                             116
+OM API V7.0
+
+l>
+<dat_url>http://tts.newrocktech.com:9880/wav/20170203/1486091400698.dat</dat_url>
+</Event>
+
+
+               
+
+wav_url  wav   
+
+pcm_url  pcm   
+
+dat_url  dat   
+
+TTS 
+
+<?xml version="1.0" encoding="utf-8"?>
+<Event attribute="FAILED">
+
+      <error code="number" reason="failedreason" />
+</Event>
+
+
+
+                                                      
+  <error code="400" reason="Bad Request" />           
+  <error code="421" reason="XML Error " />            XML 
+  <error code="422" reason="xx Param Unrecognized"    xx 
+  />                                                  xx 
+  <error code="423" reason="xx Param Value Error" />  
+  <error code="500" reason="Server Error" />
+
+
+
+  1)  menu PCM  TTS 
+  2)  transfer 
+
+ menu 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+                                                            117
+OM API V7.0
+
+      <menu id="1">
+             <voicefile>http://tts.newrocktech.com:9880/wav/20170203/1486091400698.pc
+
+m</voicefile>
+            <repeat>1</repeat>
+            <infolength>3</infolength>
+            <exit>#</exit>
+
+      </menu>
+</Control>
+Transfer 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="41" /> // visitor id
+      <menu id="1"/>
+</Transfer>
+
+
+
+
+
+  1)  10~30 
+  2) 
+  3) menu  id  1~50 menu id
+
+      
+  4)  menu  tranfer  100ms~1s  
+  5) TTS OM  DNS 
+  6) TTS tts.newrocktech.com 9000 9880
+
+3.9 
+
+
+
+" 2  3  5 " 
+
+
+
+"+"
+
+
+
+  118
+OM API V7.0
+
+OM API +
+
+
+
+
+
+
+
+
+ 1
+
+ OM  >  > 
+
+ user_1""user_2""user_3""user_4""
+
+ 2menu
+
+ menu <voicefile>
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="41" />
+      <menu id="1"/>
+      <voicefile>user_1+2+user_2+3+user_3+5+user_4</voicefile>
+</Transfer>
+
+  119
+OM API V7.0
+
+
+
+  1) <voicefile> 10
+       10 V113.2 
+      
+
+  2) ""
+
+3.10 API 
+
+API  OM 
+ OM  API API 
+ API 
+ OM
+ OM
+
+
+  120
+OM API V7.0
+
+
+3.10.1 OM 
+
+ OM  API  IP 
+ 8989 1024~65535 
+
+3.10.2 API 
+
+ API 
+ 1 API  OM ""
+
+ 2 8989 OM  8989
+
+
+               121
+OM API V7.0
+
+ 3""
+
+             122
+OM API V7.0
+
+ 4""
+
+ 5""
+  1)  IP 
+  2)  8989
+       5050
+
+  123
+OM API V7.0
+
+API 
+ 6""
+
+ 7""
+
+3.10.3 
+
+
+
+  1)  5050"
+      "
+
+  2)  API  IP 
+       API  8989
+
+             124
+OM API V7.0
+
+ API 371554591 
+
+3.11 API+
+
+ API +
+
+
+
+V2.3.2 
+
+
+
+OM  API 
+
+ http  API 
+
+                 125
+OM API V7.0
+
+ 1 OM  > API""
+
+ 2 OM  URL
+http://192.168.130.122:8787/Auth?method=gw.config.set&api_server_addr=192.168.130.
+119:8888&&url=api/call.html&cdr=1&online=1&offline=1&pass=admin
+
+URL 
+
+                 /Auth?method=gw.config.set  
+
+api_server_addr  ip:port                     
+ url
+ cdr             api server  url             
+ online                                      
+ offline         1 0  0                      
+ all                                         
+                 IP 1 0  0                   
+ wait
+                 IP 1 0  0                   
+ voicekey
+ savecall        API 1 0  0                  
+                  0  1                       
+ callday
+                 CDR  success1 0             
+                  0 1  success
+                  3 
+
+                 *88
+
+                  api_server_addr
+                 
+
+                  30 
+                  365 
+
+                                               126
+OM API V7.0
+
+             /Auth?method=gw.config.set  
+
+ filemin      60                         
+              102030 
+
+ pass        web                         
+
+ ok 
+
+ cdr=1
+ APICdr 
+
+  1) : APICdr/cdr_yyyymmdd.txt
+  2) : APICdr/yyyymmdd/cdr_hh.txt
+
+
+
+ OM  API 
+
+ OM URL  8888
+  1) OM  IP  192.168.130.122:8787
+
+API API 
+
+                                           127
+OM API V7.0
+
+3.12 
+
+
+
+OM API 
+
+
+
+Rev 2.1.5.118.5 
+OM  8  9 
+
+
+  1) API 
+  2) "8#"
+
+
+
+
+
+ 1 OM API 
+Menu1 "#"
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <menu id="1">
+            <voicefile>welcome</voicefile>
+
+                                            128
+OM API V7.0
+
+            <repeat>5</repeat>
+            <infolength>20</infolength>
+            <exit>#</exit>
+      </menu>
+</Control>
+Menu2 ""
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <menu id="2">
+            <voicefile>welcome</voicefile>
+            <repeat>5</repeat>
+            <infolength>20</infolength>
+            <exit>#</exit>
+
+      </menu>
+</Control>
+welcome 
+
+ 2"8#"OM  BUSY  API 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BUSY">
+
+      <ext id="200" />
+</Event>
+ 3 BUSY  menu1 
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <menu id="1"/>
+      <ext id="200"/>
+</Transfer>
+ 4 DTMF 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="DTMF">
+
+                                         129
+OM API V7.0
+
+      <ext id="200" />
+            <info>13012345678#</info>
+            <menu id="1" />
+
+</Event>
+ 5API 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="200"/>
+      <outer to="9,13012345678"/>
+</Transfer>
+ menu2  menu2
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <menu id="2"/>
+      <ext id="200"/>
+</Transfer>
+
+3.13 ++
+
+
+
+
+
+
+
+
+Rev 2.1.5.119.1 
+
+""
+
+  130
+OM API V7.0
+
+
+
+
+
+ 1
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Monitor">
+
+      <ext id="201"/> //
+      <ext id="200"/> //
+</Control>
+
+
+ 2
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Talk">
+
+      <ext id="201"/>
+</Control>
+
+
+ 3 listen 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Listen">
+
+      <ext id="201"/>
+</Control>
+
+
+ 4
+
+
+<?xml version="1.0" encoding="udf-8" ?>
+<Transfer attribute="Connect">
+
+             131
+OM API V7.0
+
+      <ext id="200" />
+      <voicefile>welcome</voicefile>
+</Transfer>
+ welcome 
+
+ 5
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Clear">
+
+      <ext id="200"/>
+</Control>
+
+3.14 
+
+
+
+"2202 "
+
+
+
+Rev 2.1.5.117 
+
+
+
+
+
+ 1 user_service"" OM
+ 2API 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="14"/>
+      <ext id="200"/>
+
+                                         132
+OM API V7.0
+
+      <voicefile>silence+silence</voicefile>
+</Transfer>
+ 3ANSWERED
+ API
+
+<?xml version="1.0" encoding="udf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="15" />
+      <voicefile>2202+user_service</voicefile>
+</Transfer>
+
+
+
+  1) "2202"
+  2) 
+  3) 
+
+ API
+
+<?xml version="1.0" encoding="udf-8" ?>
+<Transfer attribute="Connect">
+
+      <ext id="200" />
+      <voicefile></voicefile>
+</Transfer>
+
+
+  1) 
+  2) 
+
+      
+
+  133
+OM API V7.0
+
+3.15 
+
+
+
+/
+
+
+
+
+
+
+
+Rev117 
+api  0xF
+
+
+  1) 
+  2)  6.2
+
+
+
+  1) 
+       1 1 2 3
+
+       <?xml version="1.0" encoding="utf-8" ?>
+       <Control attribute="Assign">
+
+              <menu id="1">
+                    <voicefile>evaluate</voicefile>
+
+                                                     134
+OM API V7.0
+
+                    <repeat>3</repeat>
+                    <infolength>1</infolength>
+                    <exit>#</exit>
+              </menu>
+       </Control>
+       2 
+
+       <?xml version="1.0" encoding="utf-8" ?>
+       <Control attribute="Assign">
+
+              <menu id="2">
+                    <voicefile>timeout</voicefile>
+                    <repeat>1</repeat>
+                    <infolength>1</infolength>
+                    <exit>#</exit>
+
+              </menu>
+       </Control>
+       3:
+
+       <?xml version="1.0" encoding="utf-8" ?>
+       <Control attribute="Assign">
+
+              <menu id="3">
+                    <voicefile>thanks</voicefile>
+                    <repeat>1</repeat>
+                    <exit>#</exit>
+
+              </menu>
+       </Control>
+
+  2)  DTMF 
+      
+
+      
+
+       <?xml version="1.0" encoding="utf-8" ?>
+       <Event attribute="DTMF">
+
+              <ext id="300" />
+
+  135
+OM API V7.0
+
+            <info>5</info>
+            <outer id="1" from="300" to="788" trunk="309" callid="32769" />
+     </Event>
+          
+
+     <?xml version="1.0" encoding="utf-8" ?>
+     <Event attribute="DTMF">
+
+            <ext id="300" />
+            <info>7</info>
+            <visitor id="1" from="788" to="309" callid="32772" />
+     </Event>
+
+3) 
+     1
+
+      <?xml version="1.0" encoding="utf-8" ?>
+      <Transfer attribute="Connect">
+
+         <visitor/outer id="1" />
+         <menu id="1"/>
+      </Transfer>
+
+4)  DTMF 
+
+     endofann  5s  DTMF  3,
+     2
+
+     <?xml version="1.0" encoding="utf-8" ?>
+     <Transfer attribute="Connect">
+
+            <visitor/outer id="1" />
+            <menu id="2"/>
+     </Transfer>
+     2  endofann 
+
+   <?xml version="1.0" encoding="utf-8" ?>
+   <Control attribute="Clear">
+
+          <visitor/outer id="1"/>
+
+             136
+OM API V7.0
+
+     </Control>
+
+  5)  DTMF 
+
+      info 
+
+     <?xml version="1.0" encoding="utf-8" ?>
+     <Event attribute="DTMF">
+
+            <visitor id="3" from="788" to="309" callid="32771">
+                  <info>1</info>
+                  <menu id="1" />
+
+            </visitor>
+     </Event>
+       3
+
+     <?xml version="1.0" encoding="utf-8" ?>
+     <Transfer attribute="Connect">
+
+            <visitor/outer id="1" />
+            <menu id="3"/>
+     </Transfer>
+       3  EndOfAnn 
+
+     <?xml version="1.0" encoding="utf-8" ?>
+     <Control attribute="Clear">
+
+            <visitor/outer id="1"/>
+     </Control>
+
+3.16  OM
+
+OM 
+
+
+  1) 
+  2)  OM
+
+
+
+
+
+  137
+OM API V7.0
+
+ IP 
+
+ OM
+ OM
+ OM20OM50  OM  Rev 2.1.5.100 
+
+
+3.16.1 
+
+NAT  API 
+
+ NAT 
+ 1OM 
+
+
+
+ OM">"" DDNS"
+
+
+                               138
+OM API V7.0
+
+
+"" IP  OM
+API  IP 
+
+ 2OM 
+
+
+ OM20  TP-LINK  TL-WVR450G
+ 1 OM20  SIP RTP  API 
+
+
+  1) SIP UDP 5060
+ > SIP  > 
+
+                            139
+OM API V7.0
+
+2) RTP UDP 10010-10266
+
+  3) API HTTP 80
+API  web  80
+ 2
+
+1 >  DNS > 
+
+                        140
+OM API V7.0
+
+2 > NAT  >  SIPAPIRTP 
+"" SIP  RTP  UDPAPI  TCP
+
+  141
+OM API V7.0
+
+ 3
+ OM" > ""
+DDNS"
+
+3.16.2  OM
+
+
+ OM /
+ OM 
+ OM 
+
+  142
+OM API V7.0
+
+
+  1) 
+      / OM  API 
+
+  2) 
+
+ OM /
+
+
+                  143
+OM API V7.0
+
+API  OM 
+
+  1) [ OM ]
+      (/chapter4/projectIntro/domain.md)
+
+  2) API OM API  
+
+                                          144
+OM API V7.0
+
+             4 
+
+
+
+4.1 IPPBX
+
+ Alt + 
+IPPBX  IP  PBX
+
+ VOIP voice over ip
+OM  IPPBX 
+
+
+1)  IP 
+2) 
+
+             145
+OM API V7.0
+
+4.2 
+
+4.2.1 
+
+ IPPBX IP 
+
+
+
+4.2.2 
+
+IPPBX 
+ IP 
+
+
+  146
+OM API V7.0
+
+  1)  IPPBX  IPPBX 
+      IPPBX 
+      IPPBX 
+
+  2) 
+      
+
+4.3 
+
+ OM  OM API  OM API 
+
+
+
+OM API  6   API  6  6 
+
+
+
+
+  
+
+   OM ext
+  OM trunk
+  
+   SIP 
+   visitor
+
+            147
+OM API V7.0
+
+  
+
+  outer
+
+  ( group )  
+  
+  3 
+
+   menu 
+   10086 
+  "IVR """
+
+4.4 API 
+
+API  IP 
+
+
+4.4.1IP 
+
+IP  IP  OM  API 
+
+
+  1)   IP /192.168.130.27:8989
+       80 
+
+  2) URL API {part1}/{part2}/{part3}/{......}
+      omapi/report
+
+ URL  API 
+192.168.130.27:8989/omapi/report
+
+
+
+1)  API   OM  API 
+2)  OM  IP  API 
+
+     API  Unauthorized
+
+               148
+OM API V7.0
+
+
+
+4.4.2 
+
+ OM 
+ IP  IP 
+
+
+OM Rev 2.1.5.99 
+
+
+  1) IP 
+  2)  OM  API 
+  3) API  OM
+  4) API 
+
+
+
+  1)  OM  API API_Pasword
+  2) API_Password  OM  API 
+
+      API_Password OM  API_Pasword 
+      
+  3)  API_Password 
+       API_Password
+
+             149
+OM API V7.0
+
+
+
+ OM  API  API Password 
+Auth
+Auth 
+
+        1) nonce----
+        2) timestamp----
+        3) signature---- API Passwordnoncetimestamp 
+
+             md5  32 signature=md5API
+            Password+nonce+timestamp
+
+  A.  OM  API  API_Pasword API_Password"
+      API  nonce  timestamp md5  signature"=md5
+      API_Password"+nonce+timestampOM  signature" signature 
+       API_Password" API_Password 
+      
+
+  B. OM  API  Auth
+      API_TIMEOUT Auth 
+
+  C. OM  unauthorized 
+
+  150
+OM API V7.0
+
+
+
+  1) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Auth>
+
+      <Timestamp>1455433892</Timestamp>
+      <nonce>14314</nonce>
+      <Signature>890b422b75c1c5cb706e4f7921df1d94e69c17f4</Signature>
+</Auth>
+<Control attribute="Query">
+      <DeviceInfo/>
+</Control>
+Auth Control 
+
+             151
+OM API V7.0
+
+
+
+                    
+nonce      string
+timestamp  string    32 
+
+signature  string    1970  1  1  0
+                     0  0 
+
+                    32  API Passwordnonce
+                    timestamp 
+                     md5  API Password  OM
+                    
+
+  2) 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<unauthorized/>
+<err code="XXX" reason="XXX"/>
+
+
+Code Reason                              
+
+100  authentication failed               API 
+                                         
+             mandatory parameter
+101                                       nonce
+                                         timestampsignature 
+             missing                     
+
+102  password validation failure         nonce  nonce 
+                                          API_TIMEOUT 
+103  nonce timeout                       
+
+104  unspecified
+
+                                         152
+OM API V7.0
+
+
+ OM API API 
+
+  1)  OM  Web web  1.0.91_p1 web
+       ip  version
+      http://192.168.130.186/version 
+
+  2)  web  URL 
+
+
+
+
+  1)  OM /
+      192.168.130.27:8989 80 
+
+  2) URL API {part1}/{part2}/{part3}/{......}
+      omapi/report
+
+  3) API 
+  4) API 0~864000 
+
+ URL  API 
+192.168.130.27:8989/omapi/report
+
+4.5 API 
+
+ OM  API  Auth 
+
+
+
+
+  153
+OM API V7.0
+
+Rev 2.1.5.116 
+
+
+
+
+ 4.3 
+
+
+
+API 
+
+  1) API_SERVER_PASSWORD
+  2)  ID1153
+  3) 1-16 
+
+API 
+
+  1) 
+  2) 0~864000
+
+API  web API  6.2 
+API  Auth 
+
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BUSY">
+<MAC>00:0E:A9:2D:07:D0</MAC>
+
+   <ext id="200" />
+</Event>
+<Auth>
+
+    <nonce>2E8E52C6</nonce>
+    <timestamp>1498542290</timestamp>
+    <signature>24fe6019c3f284789f8cfacc3446e7ed</signature>
+</Auth>
+Event Auth 
+
+
+
+    
+
+      154
+OM API V7.0
+
+                   
+
+nonce      string   32 
+
+timestamp string    1970  1  1  0  0  0 
+                   
+
+signature  string  32 
+                   API_SERVER_PASSWORDnoncetimestamp 
+                    md5 
+                    API_SERVER_PASSWORD  OM 
+                   
+
+4.6 API 
+
+ Alt + 
+
+
+
+  1) OM 
+       API 
+
+  2) OM  API
+      
+
+
+
+1) OM 
+    INVITE 
+     OM  Accept API  OM 
+     Clear API  INVITE 
+     OM  API_RESPONSE_TO 
+    5  1~120  30 
+
+2) OM 
+    INVITE 
+
+                     155
+OM API V7.0
+
+
+
+  1) OM 
+      INCOMING 
+       Transfer API 
+       INCOMING 
+       OM  API_RESPONSE_TO 
+       5  1~120  30 
+
+       Rev2.1.5.112 OM 
+      
+
+  2) OM 
+      INCOMING 
+
+"()"
+
+
+ WEB  API 
+
+ web 
+
+  156
+OM API V7.0
+
+ web OM20/OM50
+
+OM20/EOM50  web  API  web 
+
+       web   web 
+
+      API       
+
+                
+
+                +
+                
+
+                
+
+"" web 
+
+API 
+
+  1) API=0x07API=0x00
+  2) API=0x10API=0x00
+  3) API=0x20API=0x00
+
+ API=0x27 
+
+
+2.1.5.94  API 0x08 94 
+ DTMF 
+
+ CDR  API_CDR(id=1058) API 
+
+API 
+
+                   157
+OM API V7.0
+
+4.7 API 
+
+API 
+
+
+
+  1) 
+  2) 
+
+
+
+
+
+
+
+
+  1) 
+  2) () VIP 
+
+       VIP 
+
+             158
+OM API V7.0
+
+
+
+  1)  IVR OM  IVR  IVR;
+  2)  OM 
+
+      
+  3) VIP 
+
+
+
+ 
+ API
+
+
+API  API 
+
+  1)  INVITE 
+       OM  INVITE 
+
+  2)  INCOMING ;
+  3) 
+
+API 
+
+API  4.4 
+
+4.8 
+
+ Alt+ 
+
+OM  2.1.5.92 
+
+ API_OUTBOUND_TRANSFER  1  0 
+
+
+ URL
+
+           159
+OM API V7.0
+
+ URLhttp://OM  IP /xml?method=gw.config.get&id=1070&pass=
+
+ URLhttp://OM  IP /xml?method=gw.config.set&id1070=1&pass=
+
+
+OM  2.1.5.92 
+
+
+ 1
+
+http://OM  web 
+/xml?method=gw.config.set&line_id=1&id700=newrock&id703=123456&id708
+=O&pass=
+
+
+ 2
+
+4.9 
+
+ Alt + 
+"OM ""
+"
+
+
+
+
+OM 
+
+  1) ----
+       OM 
+
+  2)  OM 
+
+        A.  USB  OM  U  USB 
+            
+
+        B.   OM 
+
+
+
+  160
+OM API V7.0
+
+
+
+ OM  > /IP 
+""""""
+
+
+
+ CDR 
+Recording 
+CDR 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Cdr id="5520821018163556-0">
+
+                                         161
+OM API V7.0
+
+      <callid>85</callid>
+      <visitor id="83" />
+      <TimeStart>20171116163549</TimeStart>
+      <Type>IN</Type>
+      <Route>IP</Route>
+      <CPN>18201008888</CPN>
+      <CDPN>200</CDPN>
+      <TimeEnd>20171116163556</TimeEnd>
+      <Duration>6</Duration>
+      <TrunkNumber>02161208234</TrunkNumber>
+
+<Recording>20171116/18201008888_200_20171116_163550_85_cd.wav</Recording
+>
+</Cdr>
+
+
+
+ HTTP 
+
+  1) 
+
+ 1  >  > 
+
+ 2useruser
+
+            162
+OM API V7.0
+
+ 3 builtin/Recoder/
+
+
+
+
+
+
+  1)  10s 
+  2) OM  G729  G711(PCMAPCMU)G711  pcm
+
+       wav  G729 
+       send  recv  dat 
+      
+
+ 1HTTP GET 
+{OM  http }/mcc/Recorder/{}
+
+http://192.168.130.45/mcc/Recorder/20150827/211_210_20150827_135634_000a_cg.w
+av
+ Recording 
+
+             163
+OM API V7.0
+
+ 2
+2.0.5 
+2) 
+ HTTP  1311
+ 1 http:// IP :1311
+ 2 IP 
+
+
+
+  1)  mp3  wav
+      
+
+  2)  id=698  32 CDR 
+      Recording 
+
+             164
+OM API V7.0
+
+4.10 
+
+ Alt + 
+OM 
+Voicefile 256 
+
+
+  1)  web 
+  2)  API 
+
+4.10.1Web 
+
+
+Wav 8.000 16  22.050 16 .wav 
+ 1.5MB
+ wav  OM  dat  pcm  OM OM 
+ wav  dat  pcm 
+
+
+  1) 
+      
+      
+
+  2) web  >  > 
+       user 
+
+4.10.2 
+
+
+
+  1) DatG.729  dat 
+  2) PcmG.711  pcm 
+OM  wav 
+ TTS  wav  dat  pcm 
+
+
+
+  165
+OM API V7.0
+
+ voicefile  http 
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <menu id="1">
+            <voicefile>http://192.168.250.43/test.pcm</voicefile>
+
+      </menu>
+</Control>
+
+
+
+  1)  dat  pcm 
+  2)  OM 
+  3) OM 
+  4)  OM /tmp/fring  OM20/OM50 
+
+       OM 
+       OM  OM 
+
+4.11 
+
+menu
+ 10086 "IVR "
+
+4.11.1 
+
+ menu 
+
+  1)  menu " XXX
+       1 2 3 0"
+
+  2)  menu 
+      
+
+  3)   OM 
+       API  menu 
+
+4.11.2 
+
+  1) 
+
+  166
+OM API V7.0
+
+  2) DTMF 
+       
+      
+
+  3) menu 
+       A   1  1  A  A 
+       B  1 1  B  B 
+      
+
+4.11.3 
+
+1)  menu 
+2) 
+
+       IVR
+3) 
+4) /
+
+4.11.4 
+
+ menu menu  API OM 
+
+
+id 1  50
+
+ API
+
+<?xml version="1.0" encoding="utf-8" ?>
+ <Control attribute="Assign">
+   <menu id="1">
+    <voicefile>welcome</voicefile>
+    <repeat>3</repeat>
+    <infolength>5</infolength>
+    <exit>#</exit>
+   </menu>
+ </Control>
+
+
+welcome.pcm+connect.pcm
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+  167
+OM API V7.0
+
+   <menu id="1">
+   <voicefile> welcome.pcm+connect.pcm </voicefile>
+   </menu>
+</Control>
+
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+   <menu id="1">
+   <voicefile> 200+welcome.pcm </voicefile>
+   </menu>
+</Control>
+
+
+123
+
+
+  1) id OM  50 
+       id id  150
+
+  2) 
+
+        A. voicefile
+             OM
+
+        B. repeat
+
+  3) 
+
+        A. infolength
+            OM 
+            OM 
+
+        B. exit
+            OM 
+             infolength
+
+4.11.5 
+
+  1) 
+
+  168
+OM API V7.0
+
+  A. """" API 
+OM 
+
+  B.  OM 
+"" API OM 
+
+2) 
+
+        A. 
+            EndOfAnn
+
+        B. 
+        C. 
+
+4.11.6 
+
+ menu menumenu menu 
+
+ menu
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <menu id="1">
+      <voicefile>welcome</voicefile>
+      <repeat>3</repeat>
+      <infolength>5</infolength>
+      <exit>#</exit>
+      </menu>
+</Control>
+ menu
+
+ menu  menu
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <menu id="1">
+      <voicefile></voicefile>
+      </menu>
+</Control>
+ menu
+
+<?xml version="1.0" encoding="utf-8" ?>
+
+             169
+OM API V7.0
+
+<Control attribute="Query">
+      <menu id="1"/>
+
+</Control>
+ menu
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <visitor id="41" />
+      <menu id="1"/>
+      <voicefile>welcome</voicefile>
+</Transfer>
+ menu
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <outer id="14" />
+      <outer to="13012345678"/>
+</Transfer>
+menu 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <menu id="1"/>
+      <ext id="200"/>
+</Transfer>
+menu 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Transfer attribute="Connect">
+
+      <menu id="1"/>
+      <outer to="13012345678"/>
+</Transfer>
+
+4.12 
+
+OM ----QUEUE  API 
+
+
+ RING  BYE 
+
+  170
+OM API V7.0
+
+  1)  RING 
+      
+
+ 201  213 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="RING">
+
+   <ext id="201" />
+   <ext id="213" />
+</Event>
+ 200  18201008888 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="RING">
+
+   <ext id="200" />
+   <visitor id="75" from="18201008888" to="203" callid="45132" />
+</Event>
+
+  2)  BYE 
+
+ 201 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BYE">
+
+   <ext id="201" />
+   <ext id="3" />
+<recording>20170706/201_3_20170706_155709_A00B_cg.wav</recording>
+</Event>
+ 18201008888 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Event attribute="BYE">
+
+   <visitor id="17" from="18201008888" to="888" callid="40977" />
+   <ext id="3" />
+</Event>
+BYE  ext id=""
+API  group  ext id 
+
+  171
+OM API V7.0
+
+4.13  TTS 
+
+ Alt + 
+
+
+
+
+ OM 
+
+
+
+Rev 2.1.5.117 
+
+
+
+ 1 TTS 
+ TTS 
+ 2 TTS  OM 
+ OM  menu 
+
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+
+      <menu id="1">
+             <voicefile>http://tts.newrocktech.com:9880/wav/20170203/1486091400698.p
+
+cm</voicefile>
+            <repeat>1</repeat>
+            <infolength>3</infolength>
+            <exit>#</exit>
+
+      </menu>
+</Control>
+<voicefile> TTS 
+ 1486091400698.pcm  OM 
+ 3
+
+
+<?xml version="1.0" encoding="udf-8" ?>
+<Transfer attribute="Connect">
+
+             172
+OM API V7.0
+
+      <visitor id="15" />
+      <voicefile>1486091400698</voicefile>
+</Transfer>
+<voicefile>
+
+
+4.14  OM
+
+4.14.1 
+
+HTML5 "Cross-Origin Resource Sharing"
+ http 
+http://www.alloyteam.com/2012/11/html5-cors/
+
+4.14.2 
+
+OM20OM50 OM 
+Rev 2.1.5.100 
+
+4007779719  4006172700
+
+4.14.3 
+
+OM  Telnet  OM 
+
+
+
+  1) telnet telnet 
+  2) 
+ 1 vi /var/config/boa.conf
+
+  173
+OM API V7.0
+
+ 2"OutputConfigFile outconfig.ini"
+
+ 3 i
+
+Access-Control-Allow-Origin     *
+Access-Control-Request-Method  POST,GET
+
+                                         174
+OM API V7.0
+
+ 4 esc:wq
+
+ 5 boa 
+ 6 killall 9 boa boa 
+
+                       175
+OM API V7.0
+
+4.15 Telnet  OM
+
+ OM 
+ 1 Telnet 
+ OM  web ->->->Telnet&SSH Telnet
+
+
+ 2 Telnet ----Xshell
+Xshell http://download.pchome.net/internet/telnet/download-25084.html
+
+             176
+OM API V7.0
+
+ 3 Telnet 
+ Xshell"""" telnet "" OM
+ IP """"
+
+  177
+OM API V7.0
+
+ 4Telnet 
+
+ root web (
+)
+
+             178
+OM API V7.0
+
+ 5
+ Telnet  OM OM  Linux 
+Linux 
+ 6
+OM API  /var/log/debug.log "6RTP "
+SIP  /var/tmp/message.log 
+
+  179
+OM API V7.0
+
+             5 
+
+ OM API 
+
+5.1 
+
+  1) OM API  OM  API 
+       API  API 
+      API  OM  TCP 
+      
+
+        A.  OM  TCP  API
+             OM 
+            TCP  TCP 
+
+        B.  OM  API 
+            
+
+         OM 
+         OM 
+
+5.2 API 
+
+  1) API  Unauthorized
+
+ Unauthorized OM  API  API 
+
+
+  2) 
+
+
+
+        A.  IP  OM
+             API 
+
+             180
+OM API V7.0
+
+        B. 
+             API 
+
+       IP  IP 
+      
+
+5.3 menu 
+
+  1) 
+
+G729G711 datpcm
+ voicefile 
+
+
+
+        A.  voicefile 
+        B.  OM  voicefile 
+       web  wav/dat  API
+      
+
+5.4 
+
+  1) 
+
+
+        A. <No_Disturb>yes</No_Disturb>
+        
+        B.  API 
+        C. 
+        
+
+  2) 
+      
+
+  181
+OM API V7.0
+
+
+
+
+
+  3) 
+
+
+
+        A. <group>
+        B. 
+<?xml version="1.0" encoding="utf-8" ?>
+<Control attribute="Assign">
+      <group id="XX"/>
+      </group>
+</Control>
+
+5.5 
+
+  1) 
+
+ OM 
+
+
+
+       OM 
+      
+       API_CALLING 
+
+  2) 
+
+
+        A.  2 
+        B. 
+
+  182
+OM API V7.0
+
+      
+      
+
+  3) 
+
+
+
+        A. /IP 
+            
+
+        B. <trunk id>
+        Rev2.1.5.109 
+        C. 
+
+  4)  visitor id
+
+
+      /OM 
+       INVITE/INCOMING  visitor id visitor id
+      
+      
+
+5.6 
+
+  1) (RING/ALERT ) visitor/outer id  callid 
+      ?
+
+
+ API 
+
+
+       API 
+      
+
+  2)  ANSERED  CDR 
+       0
+
+  183
+OM API V7.0
+
+
+
+      A. 
+      B. 
+
+           ANSERED 
+          CDR  0
+
+    
+
+
+       OM
+       web 
+      
+       ANSERED CDR  0
+
+  3) Event  callid  CDR callid 
+    
+
+
+
+  A. A  B  OM 
+       OM 
+       A  B )
+
+  B.  callid 
+
+
+
+  A. visitor id  outer id 
+      
+
+  B.  visitor/outer id  visitor/outer id 
+      
+      
+
+  C. cdr id cdr 
+       visitor/outer id cdr 
+      
+
+  184
+  OM API V7.0
+
+    4) 
+  
+
+    A.  Answer 
+    B.  OM  Answered 
+ Alert  Alert 
+
+
+ 5.7 CDR 
+
+    1) 
+  
+   CDR  CDR
+  
+   CDR
+
+    A. TYPE  INCPN CDPN TrunkNumber 
+    B. TYPE  OUCPN CDPN TrunkNumber 
+    C. TYPE  LOCPN CDPN TrunkNumber
+
+        
+    D. TYPE  INCPN CDPN TrunkNumber
+
+        
+    E. TYPE  FICPN CDPN  CDR 
+
+        
+        
+
+   IP  CDR
+
+    A. TYPE  LOCPN CDPN 
+    B. TYPE  INCDPN  TrunkNumber 
+    C. TYPE  OUCPN  TrunkNumber CDPN 
+    D. TYPE  FWCPN CDPN  CDR 
+
+        
+
+  185
+OM API V7.0
+
+
+
+  A.  2  CDR type  IN type  LOIN 
+       CDRLO  CDR LO  CDR
+
+  B. IP  2  CDRtype  IN CDR
+       CDR
+
+  C. 1  CDRTYPE  OU OU  CDR
+       86 
+
+  D.  IP 1  CDRTYPE  OU
+
+  2) CDR CDR 
+
+
+  A. CDR <Recording>
+       Recording 
+
+  B. <Recording> CDR 
+
+5.8 
+
+  1) API 
+
+
+  A.  OM  API MX  API
+  B. API 
+
+  2) 
+
+
+  A. OM  API 
+      
+
+  B.  U 
+      
+
+  186
+OM API V7.0
+
+                                       6 
+
+ OM release 
+
+6.1 
+
+ Alt + 
+
+          id                           
+API_MAC  349                   yesno
+                                       yesOM  API  OM 
+API_RESPON                     no      MAC xxxxxx
+                          526  1-120   no MAC 
+                                5
+SE_TO                                  OM  API (
+                                       INVITE )
+CONTROL_TY                     10      API_RESPONSE_TO 
+                          554   0       OM 
+
+PE                                     1OM  API  TCP 
+                                       0OM  API  TCP 
+                                       OM 
+                                       CDR 
+                                       
+                                       OM 
+                                       OM 
+                                       
+                                       
+
+                                       187
+OM API V7.0
+
+              id         
+             599
+FT_API_1          0x00   API 
+             615  0x07   0x00
+CB_TYPE      624  0x17   0x07
+API_DISPLAY  883  0x27   0x17+
+CONFIG_CHA   978  0x37   0x27+
+NGE                      0x37++
+API_CALLING       0x00   
+                         
+                         
+
+                  01     0 IP 
+                   0     1
+                         
+
+                  yesno  yes display 
+                         
+                  yes    no IP 
+                         
+
+                  02     0 web  OM 
+                   0      CONFIG_CHANGE 
+                         
+                         2 web  OM 
+                         OM 
+                         CONFIG_CHANGE 
+
+                  yesno  yes
+                         
+                  no     no
+
+                              188
+OM API V7.0
+
+             id                         
+
+FT_ALERT_IN                    onoff    X 
+                          986   off     on
+                                        off
+FO_X                                     INVITE  IP 
+                                        Alert-Info 
+                                        
+
+API_CPN     991                yesno    yesAPI  CPN
+                                        noAPI  API_DISPLAY
+API_CDR     1058               no       
+                               yesno
+API_OUTBOU  1070                        yes CDR
+ND_TRANSFE                     yes      no CDR
+R
+                               01       0 API 
+                                0       
+                                        1 API 
+                                        
+
+API_TIMEOUT 1088               0-86400  0
+                                        
+                                0       1-86400
+
+API_PASSWO  1089               1-16     
+RD                             /        API  IP IP 
+                                        
+                               
+                               
+
+API_METHOD 1125                01       API HTTP 
+                                0       0 HTTP GET 
+                                        1 HTTP POST 
+
+                                                      189
+OM API V7.0
+
+             id          
+            1153
+API_SERVER        1-16   
+_PASSWORD         /      
+                         
+                  
+                  
+
+API_FLAG    1198  0x00   0x00API 
+                  0x01   OM 
+                  0x04   0x01API  ring 
+                          busy
+                  0x00   0x04API 
+                         
+                          API 
+                         
+
+6.2 
+
+ Alt+ 
+OM API  web  API  URL 
+
+6.2.1 
+
+ URL 
+
+1) URL 
+
+http:// IP/xml?method=gw.config.get&id=XX&pass=admin()
+
+2) URL 
+
+http:// IP/xml?method=gw.config.get&line_id=X&id=XX&pass=admin(
+)
+
+
+
+                                                        190
+OM API V7.0
+
+  1) line_id 
+  2)  6.1 
+
+
+item value="not defined"1 2OM 
+
+
+6.2.2 
+
+ URL 
+
+  1) URL 
+
+http:// IP/xml?method=gw.config.get&idXX=XXX&pass=admin()
+
+  2) URL 
+
+http:// IP/xml?method=gw.config.get&line_id=X&idXX=XXX&pass=admin(
+)
+
+
+               191
+OM API V7.0
+
+6.2.3 
+
+  1)  rsp stat="restart"
+  2)  rsp stat="ok"
+  3)  rsp stat="fail"
+
+                          192
+

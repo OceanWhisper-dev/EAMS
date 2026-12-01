@@ -11,6 +11,8 @@ namespace EAMS2026.Api.Controllers.Oa;
 [ApiController]
 [Route("api/oa/print-templates")]
 [Authorize]
+// C3 修复：模块级权限边界（与 SignFormController 对齐，防任意登录用户绕过菜单直调）
+[Authorize(Policy = "oa-signform")]
 public class OaPrintTemplateController : BaseController
 {
     private readonly IOaPrintService _printService;

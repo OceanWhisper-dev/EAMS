@@ -1,6 +1,6 @@
 # 实体 Schema
 
-> 属于：05-llm | 类型：version-locked | 文档版本：v0.8.26290.08012
+> 属于：05-llm | 类型：version-locked | 文档版本：v0.9.26325.002
 
 ---
 
@@ -64,6 +64,9 @@
 | 18 | erp_settings_datasource | ERP 设置-数据源 |
 | 19 | erp_settings_salesperson | ERP 设置-业务员 |
 | 20 | erp_dispatch_operator | 发货签回送货人字典（🆕 v0.6.2026.1016，DDL 见 Migrations/schema/dispatch_signback_schema.sql） |
+| 21 | eai_filter | EAI 交换查询条件（🆕 v0.9.26325.002，DDL 见 Migrations/schema/eai_schema.sql） |
+| 22 | eai_replace | EAI 交换值替换规则（🆕 v0.9.26325.002） |
+| 23 | eai_log | EAI 交换日志（请求/响应 XML 全文） |
 
 ### 外部数据库（只读）
 

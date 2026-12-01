@@ -1,8 +1,19 @@
 # U8 EAI 数据交换模块设计文档（EAIExchange Web 化）
 
 > 来源：`Project_to_be_Imported/EAIExchange_0.3`（.NET Framework 4.8 WinForms 工具，含 erpEAI/exchangeModel/DALDBSESSION 三个工程）
-> 版本：v0.6.2026.1016+ | 状态：设计确认（范围=完整迁移，含远程账套机制）
+> 版本：v0.9.26325.002 | 状态：基础功能联调通过（查询测试/值替换/日志回放闭环；导入测试待月底）；生产库执行迁移脚本后即可上线
 > 最后更新：2026-10-17
+
+## 联调修复记录（2026-10-17）
+
+| # | 问题 | 修复 |
+|---|------|------|
+| 1 | U8 EAI 返回 `dsc="无法解析XML"`——请求声明 utf-16 与实际 UTF-8 字节不一致（XmlWriter 建在 StringWriter 上声明恒取 TextWriter） | `Serialize` 改建在 MemoryStream + `UTF8Encoding(false)`（无 BOM），声明与字节一致 |
+| 2 | 响应 GB2312 乱码；且 .NET 8 下 GB2312 未注册会抛异常 | 静态构造注册 `CodePagesEncodingProvider`；优先按响应 Content-Type charset 解码，无头时 UTF-8 严格解码 → GB2312 兜底 |
+| 3 | 替换规则空源值 `String.Replace("")` 抛 ArgumentException | 空源值按整值替换处理（防崩）；随后语义收紧为必填校验（见 #4） |
+| 4 | 用户要求源值/目标值必填 | 前端表头红星 + 保存校验；服务层同规则兜底；整值替换规范写法：源值=`*` |
+| 5 | 「带入导入测试」文本框为空——导入面板 lazy 懒挂载时 props.xml 已就绪但 watch 未触发 | `importXml` 用 props 初始化；父组件每次带入递增 `xmlSeq` 强制刷新（同值重复带入也覆盖） |
+| 6 | 页面滚动时账套/单据选择条吸附体验不佳（遮挡/透字） | 改为 Teleport+fixed 窗口右上角只读悬浮文字（滚出视口显示、滚回顶部隐藏，IntersectionObserver 驱动） |
 
 ## 1. 功能定位
 
@@ -22,8 +33,8 @@
 | `dalDBSession`（appDBConn/erpDBConn） | `ErpConnectionFactory`（U8 连接派生 UFMeta 连接） | 不再独立配置库；凭据复用现有 U8 连接串派生 `InitialCatalog=UFMeta_{账套}` |
 | `Filter/Replace/Log/Vouch` 四表（SQL 库 EAIExchange） | PG 辅助库三表 `eai_filter`/`eai_replace`/`eai_log` | **Vouch 表不迁移**：其 vouchId 自增仅为主键，改用 `vouch_name` 关联，单据目录每次从 UFMeta 动态读 |
 | `HttpGetPost`（gb2312 读/utf-8 写，600s） | `HttpClient` + GB2312 响应自适应解码 | 超时保留 600s |
-| `App.config`（⚠️ sa 明文/remoteKey） | appsettings `EaiSettings`（不迁移任何凭据） | 生产值部署时配置 |
-| 远程账套（remoteAccIDs/remoteKey/DynamicSrvUrl 动态解析 VPN IP） | 同机制迁移，配置驱动 | `RemoteAccIDs` 为空=纯本地（当前生产即此形态）；非空时按原逻辑先调 `DynamicSrvUrl` 取 vpnIP |
+| `App.config`（⚠️ sa 明文等凭据） | appsettings `EaiSettings`（不迁移任何凭据） | 生产值部署时配置 |
+| 远程账套机制（remoteAccIDs/remoteKey/DynamicSrvUrl 动态解析 VPN IP） | **不迁移**（已停用） | 仅保留本地通道 `LocalSrv/LocalPort` |
 
 ## 3. 数据模型（PG 辅助库，迁移脚本 `Migrations/schema/eai_schema.sql`）
 
@@ -58,7 +69,7 @@ eai_filter（查询条件）          eai_replace（值替换规则）          
 | `PostEaiAsync(accId, proc, vouchName, xml)` | `doEaiDistribute` | URL 由 `EaiSettings` 拼装（本地/远程）；**每次调用全文写 eai_log**；HttpClient 超时 600s |
 | `BuildImportXmlAsync(vouch, proc, xml, senderAccId)` | `ImportXmlRequest` | 校验 roottag=单据名、数据行 ≥1；交换 sender/receiver、置 proc |
 
-- UFMeta 连接：由 `ErpConnectionFactory` 的 U8 连接串派生（`SqlConnectionStringBuilder.InitialCatalog = "UFMeta_" + accId`），凭据零新增
+- UFMeta 连接：`ErpConnectionFactory.CreateMetaConnection(accountSet)`——平台路径与 U8 年度库连接一致（Windows=SqlClient，Linux=ODBC/FreeTDS），凭据复用 erp_settings_datasource 连接串仅替换库名（凭据零新增）
 - XML 编码：请求 UTF-8（对齐旧 PostDataToUrl）；响应优先按 XML 声明探测，回退 GB2312
 
 ### 4.2 Controller：`api/erp/eai`（页面权限 `erp_eai`）
@@ -68,15 +79,15 @@ eai_filter（查询条件）          eai_replace（值替换规则）          
 | GET | /api/erp/eai/vouchs?accId= | 单据目录 | erp_eai |
 | GET | /api/erp/eai/nodes?accId=&vouchName= | 节点字段映射 | erp_eai |
 | GET | /api/erp/eai/filters | 条件列表（accId+vouchName） | erp_eai:config |
-| POST/PUT/DELETE | /api/erp/eai/filters[/{id}] | 条件增改删（整表替换语义对齐原保存逻辑） | erp_eai:config |
+| POST | /api/erp/eai/filters | 条件整表保存（更新带 id/新增 id=0/删除未提交行，语义对齐原保存逻辑） | erp_eai:config |
 | GET | /api/erp/eai/where-script | SQL 脚本条件 | erp_eai:config |
-| POST/PUT/DELETE | /api/erp/eai/replaces[/{id}] | 替换规则维护 | erp_eai:config |
+| POST | /api/erp/eai/replaces | 替换规则整表保存（语义同上；替换节点/源值/目标值必填，来源节点模式除外） | erp_eai:config |
 | POST | /api/erp/eai/query-test | 查询测试（构建 XML→POST→应用替换→返回请求/响应 XML） | erp_eai:query |
 | POST | /api/erp/eai/import-test | 导入测试（body 含 proc/senderAccId/xml；服务端重构建导入请求） | erp_eai:import |
 | GET | /api/erp/eai/logs | 日志分页（日期范围/单据/proc/关键字模糊） | erp_eai |
 | GET | /api/erp/eai/logs/{id} | 日志详情（请求/响应全文） | erp_eai |
 
-- 值替换（`replaceNodeValue`）四规则在服务端实现：文本 Replace / 正则 Matches 逐个替换 / `src="*"` 整值 / `replFromNode` 取兄弟节点文本
+- 值替换（`replaceNodeValue`）四规则在服务端实现：文本 Replace / 正则 Matches 逐个替换 / `src="*"` 整值 / `replFromNode` 取全文档同名节点文本（对齐旧工具 `//` 全局搜索语义，非严格兄弟节点）
 - 安全：替换/查询的 `filterWhereScript` 仅为发给 U8 EAI 的 XML 片段（不直接在本系统执行 SQL）；import 操作必须 `erp_eai:import` 权限 + 前端二次确认 + 全文日志
 
 ### 4.3 配置（appsettings.example.json 新增 `EaiSettings`）
@@ -85,9 +96,6 @@ eai_filter（查询条件）          eai_replace（值替换规则）          
 "EaiSettings": {
   "UriPath": "/u8eai/import.asp",
   "LocalSrv": "u8srv", "LocalPort": 80,
-  "RemoteSrv": "", "RemotePort": 80,        // RemoteSrv 可填主机名或 "DynamicSrvUrl" 键名（旧逻辑兼容）
-  "DynamicSrvUrl": "", "RemoteKey": "",     // 远程动态解析；不启用则留空
-  "RemoteAccIDs": "",                        // 走远程通道的账套号，空=全部本地
   "TimeoutSeconds": 600
 }
 ```
@@ -113,7 +121,7 @@ eai_filter（查询条件）          eai_replace（值替换规则）          
 | # | 约束 | 说明 |
 |---|------|------|
 | 1 | import 必须 `erp_eai:import` + 二次确认 + eai_log 全文留痕 | Add/Edit/Delete 直接写 U8 单据 |
-| 2 | EAI 地址仅服务端拼装 | URIPath/端口/remoteKey 不下发前端 |
+| 2 | EAI 地址仅服务端拼装 | URIPath/端口不下发前端 |
 | 3 | 凭据零新增 | UFMeta 连接由现有 U8 连接串派生 |
 | 4 | filterWhereScript 原样透传 EAI，不在本系统执行 | 不引入本系统 SQL 注入面；脚本质量由使用者负责（与旧工具一致） |
 | 5 | 每次交换（成功或失败）均写 eai_log | 对齐旧 doEaiDistribute 行为 |
@@ -127,4 +135,4 @@ eai_filter（查询条件）          eai_replace（值替换规则）          
 | 3 | 前端：EaiExchange.vue 5 区 | npm run build；条件/替换 CRUD 往返 |
 | 4 | 文档：API 路由/实体/LLM 契约/用户手册增量；VERSIONS 记录 | 对照 04-api-routes 抽查 |
 
-**风险**：① u8srv 需已部署 U8 EAI 组件（旧工具在用，大概率就绪）；② 响应 GB2312 编码需实测；③ 600s 长事务占用 HTTP 连接——阶段 2 实测后再决定是否异步化；④ 远程账套通道无法本地验证（当前 RemoteAccIDs 为空，按配置实现+代码评审覆盖）。
+**风险**：① u8srv 需已部署 U8 EAI 组件（旧工具在用，大概率就绪）；② 响应 GB2312 编码需实测；③ 600s 长事务占用 HTTP 连接——阶段 2 实测后再决定是否异步化。

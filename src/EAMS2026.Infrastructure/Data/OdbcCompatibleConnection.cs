@@ -14,7 +14,7 @@ namespace EAMS2026.Infrastructure.Data;
 /// Dapper 的异步方法（QueryAsync、ExecuteAsync 等）要求连接是 DbConnection
 /// 或 CreateCommand() 返回 DbCommand，否则会抛出 InvalidOperationException。
 /// </summary>
-public partial class OdbcCompatibleConnection : DbConnection
+public sealed partial class OdbcCompatibleConnection : DbConnection
 {
     private readonly OdbcConnection _inner;
 
@@ -72,7 +72,7 @@ public partial class OdbcCompatibleConnection : DbConnection
 /// 内层 OdbcCommand 的 Connection 由 OdbcConnection.CreateCommand() 自动维护，
 /// 外层 DbConnection 属性仅用于跟踪包装连接供 Dapper 管理连接状态。
 /// </summary>
-public partial class OdbcCompatibleCommand : DbCommand
+public sealed partial class OdbcCompatibleCommand : DbCommand
 {
     private readonly OdbcCommand _inner;
     private DbConnection? _connection;

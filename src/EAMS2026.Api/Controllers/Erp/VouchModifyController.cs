@@ -70,7 +70,7 @@ public class VouchModifyController : BaseController
     [HttpPut("order/customer")]
     public async Task<IActionResult> UpdateOrderCustomer([FromBody] UpdateCustomerRequest request)
     {
-        var result = await _service.UpdateOrderCustomerAsync(request, GetUserId(), GetUsername());
+        var result = await _service.UpdateOrderCustomerAsync(request, GetUserId(), GetEmployeeName());
         return result.Success ? Success(result.Message ?? string.Empty) : Fail(result.Message ?? string.Empty);
     }
 
@@ -78,7 +78,7 @@ public class VouchModifyController : BaseController
     [HttpPut("dispatch/customer")]
     public async Task<IActionResult> UpdateDispatchCustomer([FromBody] UpdateCustomerRequest request)
     {
-        var result = await _service.UpdateDispatchCustomerAsync(request, GetUserId(), GetUsername());
+        var result = await _service.UpdateDispatchCustomerAsync(request, GetUserId(), GetEmployeeName());
         return result.Success ? Success(result.Message ?? string.Empty) : Fail(result.Message ?? string.Empty);
     }
 
@@ -86,7 +86,7 @@ public class VouchModifyController : BaseController
     [HttpPut("dispatch/date")]
     public async Task<IActionResult> UpdateDispatchDate([FromBody] UpdateDateRequest request)
     {
-        var result = await _service.UpdateDispatchDateAsync(request, GetUserId(), GetUsername());
+        var result = await _service.UpdateDispatchDateAsync(request, GetUserId(), GetEmployeeName());
         return result.Success ? Success(result.Message ?? string.Empty) : Fail(result.Message ?? string.Empty);
     }
 
@@ -94,7 +94,7 @@ public class VouchModifyController : BaseController
     [HttpPut("dispatch/date/batch")]
     public async Task<IActionResult> BatchUpdateDispatchDate([FromBody] BatchUpdateDateRequest request)
     {
-        var result = await _service.BatchUpdateDispatchDateAsync(request, GetUserId(), GetUsername());
+        var result = await _service.BatchUpdateDispatchDateAsync(request, GetUserId(), GetEmployeeName());
         return Success(result);
     }
 
@@ -102,7 +102,7 @@ public class VouchModifyController : BaseController
     [HttpPut("dispatch/customer/batch")]
     public async Task<IActionResult> BatchUpdateDispatchCustomer([FromBody] BatchUpdateCustomerRequest request)
     {
-        var result = await _service.BatchUpdateDispatchCustomerAsync(request, GetUserId(), GetUsername());
+        var result = await _service.BatchUpdateDispatchCustomerAsync(request, GetUserId(), GetEmployeeName());
         return Success(result);
     }
 

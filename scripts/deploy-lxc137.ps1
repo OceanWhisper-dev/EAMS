@@ -9,7 +9,7 @@
 
     每个 LXC 独立脚本，支持独立密码。
 .PARAMETER PublishDir
-    发布包目录，默认 publish/v0.8.26290.08012
+    发布包目录，默认 publish/v0.9.26290.001
 .PARAMETER Host
     目标服务器 IP，默认 192.168.101.37
 .PARAMETER DbName
@@ -35,7 +35,7 @@
 #>
 
 param(
-    [string]$PublishDir = "publish/v0.8.26290.08012",
+    [string]$PublishDir = "publish/v0.9.26290.001",
     [string]$Hostname = "192.168.101.37",
     [string]$DbName = "eams2026",
     [int]$DbPort = 5432,

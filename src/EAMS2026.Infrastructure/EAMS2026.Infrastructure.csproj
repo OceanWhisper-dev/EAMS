@@ -23,7 +23,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.8.26290.08012</Version>
+    <Version>0.9.26325.002</Version>
   </PropertyGroup>
 
 </Project>

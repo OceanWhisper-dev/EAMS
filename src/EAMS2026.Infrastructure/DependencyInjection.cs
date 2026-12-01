@@ -105,6 +105,10 @@ public static class DependencyInjection
 
         services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<IVouchModifyRepository, ErpVouchModifyRepository>();
+        services.AddScoped<IPhoneCallRepository, ErpPhoneCallRepository>();
+        services.AddScoped<IPhoneBookRepository, PhoneBookRepository>();
+        services.AddScoped<INotifyEventQueryRepository, NotifyEventQueryRepository>();
+        services.AddScoped<INotifyRouteAdminRepository, NotifyRouteAdminRepository>();
         services.AddScoped<IVouchModifyLogRepository, VouchModifyLogRepository>();
         services.AddScoped<IDelDispatchGuardRepository, ErpDelDispatchRepository>();
         services.AddScoped<IReportService, ReportService>();
@@ -131,6 +135,11 @@ public static class DependencyInjection
         services.AddScoped<ITaxBatchExcelService, TaxBatchExcelService>();
         // 发货签回（Web 化迁移自 WinFormsErpDispatchSignback）
         services.AddScoped<IDispatchSignbackRepository, DispatchSignbackRepository>();
+
+        // EAI 数据交换（Web 化迁移自 EAIExchange_0.3）：配置绑定 + typed HttpClient 客户端 + PG 仓储
+        services.Configure<EaiSettings>(configuration.GetSection("EaiSettings"));
+        services.AddHttpClient<IEaiClient, EaiClient>();
+        services.AddScoped<IEaiExchangeRepository, EaiExchangeRepository>();
 
         return services;
     }

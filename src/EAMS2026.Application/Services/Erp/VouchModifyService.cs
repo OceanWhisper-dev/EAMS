@@ -114,11 +114,16 @@ public class VouchModifyService : IVouchModifyService
         throw new UnauthorizedAccessException("仅商务部员工可执行单据修改");
     }
 
+    /// <summary>U8 单据修改人（cmodifier）：当前登录姓名-EAMS（如 邓松涛-EAMS；姓名空时回落 EAMS）</summary>
+    private static string BuildVouchModifier(string operatorName)
+        => string.IsNullOrWhiteSpace(operatorName) ? "EAMS" : $"{operatorName}-EAMS";
+
     // ==================== 修改订单客户 ====================
 
     public async Task<VouchModifyResult> UpdateOrderCustomerAsync(UpdateCustomerRequest request, long operatorId, string operatorName)
     {
         await EnsureVouchModifyAllowedAsync(operatorId);
+        var modifier = BuildVouchModifier(operatorName);
         _logger.LogInformation("[UpdateOrderCustomer] 操作人={Op}({OpId}), soid={Soid}, 新客户={NewCusCode}/{NewCusName}",
             operatorName, operatorId, request.Soid, request.NewCusCode, request.NewCusName);
 
@@ -150,7 +155,7 @@ public class VouchModifyService : IVouchModifyService
 
             // B-R2：单事务执行（任一发货单失败整体回滚），替代原逐条 SafeErpQueryAsync 独立提交
             var (orderSuccess, skippedIds, failedIds) = await _vouchRepo
-                .UpdateOrderCustomerWithDispatchesAsync(request.Soid.Value, request.NewCusCode, request.NewCusName, dispatchList);
+                .UpdateOrderCustomerWithDispatchesAsync(request.Soid.Value, request.NewCusCode, request.NewCusName, dispatchList, modifier);
 
             if (!orderSuccess)
             {
@@ -180,7 +185,7 @@ public class VouchModifyService : IVouchModifyService
         }
         else
         {
-            var success = await _vouchRepo.UpdateOrderCustomerAsync(request.Soid.Value, request.NewCusCode, request.NewCusName);
+            var success = await _vouchRepo.UpdateOrderCustomerAsync(request.Soid.Value, request.NewCusCode, request.NewCusName, modifier);
             if (!success)
             {
                 _logger.LogWarning("[UpdateOrderCustomer] 修改失败 soid={Soid}", request.Soid);
@@ -211,6 +216,7 @@ public class VouchModifyService : IVouchModifyService
     public async Task<VouchModifyResult> UpdateDispatchCustomerAsync(UpdateCustomerRequest request, long operatorId, string operatorName)
     {
         await EnsureVouchModifyAllowedAsync(operatorId);
+        var modifier = BuildVouchModifier(operatorName);
         _logger.LogInformation("[UpdateDispatchCustomer] 操作人={Op}({OpId}), dlid={Dlid}, 新客户={NewCusCode}/{NewCusName}",
             operatorName, operatorId, request.Dlid, request.NewCusCode, request.NewCusName);
 
@@ -238,7 +244,7 @@ public class VouchModifyService : IVouchModifyService
         }
 
         _logger.LogInformation("[UpdateDispatchCustomer] 执行修改 dlid={Dlid}", request.Dlid);
-        var success = await _vouchRepo.UpdateDispatchCustomerAsync(request.Dlid.Value, request.NewCusCode, request.NewCusName);
+        var success = await _vouchRepo.UpdateDispatchCustomerAsync(request.Dlid.Value, request.NewCusCode, request.NewCusName, modifier);
         if (!success)
         {
             _logger.LogWarning("[UpdateDispatchCustomer] 修改发货单客户失败 dlid={Dlid}", request.Dlid);
@@ -267,6 +273,7 @@ public class VouchModifyService : IVouchModifyService
     public async Task<VouchModifyResult> UpdateDispatchDateAsync(UpdateDateRequest request, long operatorId, string operatorName)
     {
         await EnsureVouchModifyAllowedAsync(operatorId);
+        var modifier = BuildVouchModifier(operatorName);
         _logger.LogInformation("[UpdateDispatchDate] 操作人={Op}({OpId}), dlid={Dlid}, 新日期={NewDate}",
             operatorName, operatorId, request.Dlid, request.NewDate.ToString("yyyy-MM-dd"));
 
@@ -277,7 +284,7 @@ public class VouchModifyService : IVouchModifyService
         if (!isUnverified)
             return VouchModifyResult.Fail("该发货单已审核，不可修改");
 
-        var success = await _vouchRepo.UpdateDispatchDateAsync(request.Dlid.Value, request.NewDate);
+        var success = await _vouchRepo.UpdateDispatchDateAsync(request.Dlid.Value, request.NewDate, modifier);
         if (!success)
             return VouchModifyResult.Fail("修改发货日期失败");
 
@@ -304,6 +311,7 @@ public class VouchModifyService : IVouchModifyService
     public async Task<VouchModifyBatchResult> BatchUpdateDispatchDateAsync(BatchUpdateDateRequest request, long operatorId, string operatorName)
     {
         await EnsureVouchModifyAllowedAsync(operatorId);
+        var modifier = BuildVouchModifier(operatorName);
         _logger.LogInformation("[BatchUpdateDispatchDate] 操作人={Op}({OpId}), 共 {Count} 条, 自动计算={AutoCalc}, 目标日期={NewDate}",
             operatorName, operatorId, request.Dlids.Count, request.AutoCalculate, request.NewDate.ToString("yyyy-MM-dd"));
 
@@ -316,7 +324,7 @@ public class VouchModifyService : IVouchModifyService
         // D1 修复：批量执行骨架抽取（与 BatchUpdateDispatchCustomer 共用，消除逐字复制的循环/统计/异常逻辑）
         return await ExecuteBatchDispatchCoreAsync(
             request.Dlids, "BatchUpdateDispatchDate", operatorId, operatorName,
-            dlid => _vouchRepo.UpdateDispatchDateAsync(dlid, request.NewDate),
+            dlid => _vouchRepo.UpdateDispatchDateAsync(dlid, request.NewDate, modifier),
             async dlid => new VouchModifyLog
             {
                 VouchType = "dispatch",
@@ -336,6 +344,7 @@ public class VouchModifyService : IVouchModifyService
     public async Task<VouchModifyBatchResult> BatchUpdateDispatchCustomerAsync(BatchUpdateCustomerRequest request, long operatorId, string operatorName)
     {
         await EnsureVouchModifyAllowedAsync(operatorId);
+        var modifier = BuildVouchModifier(operatorName);
         _logger.LogInformation("[BatchUpdateDispatchCustomer] 操作人={Op}({OpId}), 共 {Count} 条, 新客户={NewCusCode}/{NewCusName}",
             operatorName, operatorId, request.Dlids.Count, request.NewCusCode, request.NewCusName);
 
@@ -366,7 +375,7 @@ public class VouchModifyService : IVouchModifyService
         // D1 修复：批量执行骨架抽取（与 BatchUpdateDispatchDate 共用）
         return await ExecuteBatchDispatchCoreAsync(
             request.Dlids, "BatchUpdateDispatchCustomer", operatorId, operatorName,
-            dlid => _vouchRepo.UpdateDispatchCustomerAsync(dlid, request.NewCusCode, request.NewCusName),
+            dlid => _vouchRepo.UpdateDispatchCustomerAsync(dlid, request.NewCusCode, request.NewCusName, modifier),
             async dlid => new VouchModifyLog
             {
                 VouchType = "dispatch",

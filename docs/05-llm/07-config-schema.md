@@ -1,6 +1,6 @@
 # 配置 Schema
 
-> 属于：05-llm | 类型：version-locked | 文档版本：v0.8.26290.08012
+> 属于：05-llm | 类型：version-locked | 文档版本：v0.9.26325.002
 
 ---
 
@@ -9,7 +9,7 @@
 ```json
 {
   "EAMS": {
-    "Version": "v0.8.26290.08012",
+    "Version": "v0.9.26325.002",
     "BuildDate": "2026-10-17"
   },
   "Serilog": {

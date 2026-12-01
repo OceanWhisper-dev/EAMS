@@ -11,7 +11,7 @@ namespace EAMS2026.Infrastructure.Services;
 /// 每分钟检查配置 db_backup.enabled + db_backup.time（HH:mm）——到点且当日未执行时触发一次备份。
 /// 配置读取每次动态获取（支持系统设置页面在线修改即时生效）。
 /// </summary>
-public class DatabaseBackupService : BackgroundService
+public sealed class DatabaseBackupService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<DatabaseBackupService> _logger;

@@ -4,7 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.8.26290.08012</Version>
+    <Version>0.9.26325.002</Version>
     <AssemblyVersion>0.6.2026.1016</AssemblyVersion>
     <FileVersion>0.6.2026.1016</FileVersion>
     <UseAppHost>false</UseAppHost>
@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\EAMS2026.Application\EAMS2026.Application.csproj" />
     <ProjectReference Include="..\EAMS2026.Infrastructure\EAMS2026.Infrastructure.csproj" />
+    <ProjectReference Include="..\EAMS.Notifier.Contracts\EAMS.Notifier.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

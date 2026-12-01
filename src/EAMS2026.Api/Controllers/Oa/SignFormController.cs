@@ -16,6 +16,9 @@ namespace EAMS2026.Api.Controllers.Oa;
 [ApiController]
 [Route("api/oa/sign-forms")]
 [Authorize]
+// C3 修复：模块级权限边界（此前仅登录校验，任意登录用户可调用全部端点，含审批）。
+// 挂 oa-signform 菜单级策略：能进入签呈模块的用户本就持有，正常操作不受影响。
+[Authorize(Policy = "oa-signform")]
 public class SignFormController : BaseController
 {
     private readonly ISignFormService _service;
@@ -48,11 +51,11 @@ public class SignFormController : BaseController
         return Success(result);
     }
 
-    /// <summary>获取签呈详情</summary>
+    /// <summary>获取签呈详情（C1 修复：按调用方用户校验可见性，越权统一返回"签呈不存在"不暴露存在性）</summary>
     [HttpGet("{id}")]
     public async Task<IActionResult> GetDetail(long id)
     {
-        var detail = await _service.GetDetailAsync(id);
+        var detail = await _service.GetDetailAsync(id, GetUserId());
         return detail == null ? Fail("签呈不存在") : Success(detail);
     }
 
@@ -92,6 +95,8 @@ public class SignFormController : BaseController
 
     /// <summary>同意审批 Pending→Approved</summary>
     [HttpPost("{id}/approve")]
+    // C3 修复：审批三操作挂按钮级策略（前端审批按钮本就按此权限码显示，接口侧对齐，防止绕过 UI 直调）
+    [Authorize(Policy = "oa-signform:approve")]
     public async Task<IActionResult> Approve(long id, [FromBody] SignFormApproveRequest request)
     {
         var (success, message) = await _service.ApproveAsync(id, request, GetUserId(), GetUsername());
@@ -100,6 +105,7 @@ public class SignFormController : BaseController
 
     /// <summary>驳回审批 Pending→Rejected</summary>
     [HttpPost("{id}/reject")]
+    [Authorize(Policy = "oa-signform:approve")]
     public async Task<IActionResult> Reject(long id, [FromBody] SignFormApproveRequest request)
     {
         var (success, message) = await _service.RejectAsync(id, request, GetUserId(), GetUsername());
@@ -116,6 +122,7 @@ public class SignFormController : BaseController
 
     /// <summary>录入纸质审批结果</summary>
     [HttpPost("{id}/paper-result")]
+    [Authorize(Policy = "oa-signform:approve")]
     public async Task<IActionResult> EnterPaperResult(long id, [FromBody] SignFormApproveRequest request)
     {
         var (success, message) = await _service.EnterPaperResultAsync(id, request, GetUserId(), GetUsername());
@@ -181,9 +188,14 @@ public class SignFormController : BaseController
     public async Task<IActionResult> UploadAttachment(long id, IFormFile file)
     {
         if (file == null || file.Length == 0) return Fail("请选择文件");
+        // C5 修复：扩展名白名单（与端点注释"图片/PDF"对齐）——svg/html 等可承载脚本的类型拒绝入库，
+        // 从源头消除下载内联打开时的存储型 XSS 面
+        var ext = Path.GetExtension(file.FileName ?? "").ToLowerInvariant();
+        if (!new[] { ".jpg", ".jpeg", ".png", ".gif", ".pdf" }.Contains(ext))
+            return Fail("仅支持 jpg/jpeg/png/gif/pdf 格式的附件");
         using var ms = new MemoryStream();
         await file.CopyToAsync(ms);
-        var (success, message, fileId) = await _attachmentService.UploadAsync(id, file.FileName, file.ContentType ?? "application/octet-stream", ms.ToArray(), GetUserId());
+        var (success, message, fileId) = await _attachmentService.UploadAsync(id, file.FileName ?? "", file.ContentType ?? "application/octet-stream", ms.ToArray(), GetUserId());
         return success ? Success(new { id = fileId }, message) : Fail(message);
     }
 

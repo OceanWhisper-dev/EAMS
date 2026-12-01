@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace EAMS2026.Infrastructure.Authorization;
 
-public class PermissionHandler : AuthorizationHandler<PermissionRequirement>
+public sealed class PermissionHandler : AuthorizationHandler<PermissionRequirement>
 {
     protected override Task HandleRequirementAsync(
         AuthorizationHandlerContext context,

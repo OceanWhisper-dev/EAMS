@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="page-header">
-      <h3>收件箱</h3>
+      <h3 v-if="!embedded">收件箱</h3>
       <div class="header-actions">
         <el-badge :value="unreadCount" :hidden="unreadCount === 0" class="unread-badge">
           <el-button @click="handleMarkAllRead" :disabled="unreadCount === 0">全部标为已读</el-button>
@@ -76,6 +76,9 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { messageApi } from '@/api/system'
 import { formatDateTime } from '@/utils/date'
+
+// embedded=true：作为消息中心 Tab 内嵌（隐藏页标题，保留操作按钮）
+defineProps<{ embedded?: boolean }>()
 
 const router = useRouter()
 const loading = ref(false)

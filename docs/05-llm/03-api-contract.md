@@ -1,6 +1,6 @@
 # API 契约
 
-> 属于：05-llm | 类型：version-locked | 文档版本：v0.8.26290.08012
+> 属于：05-llm | 类型：version-locked | 文档版本：v0.9.26325.002
 
 ---
 
@@ -115,6 +115,20 @@ Response: Excel 文件（`Content-Disposition: attachment`）
 - `GET /operators` 送货人字典（派工下拉）；`GET /operators/all`、`POST /operators`、`PUT /operators`、`DELETE /operators/{id}` 送货人维护（权限 `erp_dispatch:operator`）
 
 > 写 U8 原表（DispatchList/DispatchLists 的 signback/sender、SignbackOver 等）受下方「U8 ERP 数据操作安全约束」约束。
+
+## ERP EAI 数据交换 API（`/api/erp/eai`）🆕 v0.9.26325.002
+
+页面级权限 `erp_eai`；按钮级：`erp_eai:config`（条件/脚本/替换配置）、`erp_eai:query`（查询测试）、`erp_eai:import`（导入测试）。设计文档：`01-developer/15-eai-exchange-design.md`。
+
+- `GET /sender-accounts` EAI 外部账套（当前 ERP 年度库 EAI_SenderAccount）
+- `GET /vouchs?accId=` 单据目录（UFMeta_{账套}.EAI_Operation(DIR)，元数据驱动）
+- `GET /nodes?accId=&vouchName=` 节点字段映射（EAI_RsXml('{vouch}XmlRS')）
+- `GET|POST /filters`、`GET|POST /where-script`、`GET|POST /replaces` 查询条件/SQL 脚本/值替换配置（config 权限；POST 整表保存：更新带 id、新增 id=0、删除未提交行；replaces 校验：替换节点/源值/目标值必填，来源节点模式除外，整值替换源值填 `*`）
+- `POST /query-test` body `{accId, vouchName, mode: "conditions"|"script"}` → `{requestXml, resultXml, logId}`（构造 ufinterface XML → POST EAI → 应用替换规则）
+- `POST /import-test` body `{accId, vouchName, proc: "Add"|"Edit"|"Delete", senderAccId, xml}` → `{resultXml, logId}`（**直接写 U8 单据**；前端强制二次确认）
+- `GET /logs?dateFrom=&dateTo=&vouchName=&proc=&keyword=&page=&pageSize=` 日志分页；`GET /logs/{id}` 日志全文（回放重导数据源）
+
+> 链路：全部经 `EaiClient`（Infrastructure/Services/Erp/EaiClient.cs）——ufinterface XML 构造（对齐旧 eaiHelper）、UFMeta_{账套} 元数据读取（`CreateMetaConnection` 平台路径：Windows=SqlClient / Linux=ODBC，**凭据零新增**）、HTTP 分发到 `EaiSettings:LocalSrv + UriPath`（仅本地通道；旧工具的远程账套/VPN 动态解析已停用不迁移）。`filterWhereScript` 仅透传 U8 EAI，不在本系统执行；每次交换（含失败）写 eai_log 请求/响应全文。
 
 ## OA 签呈 API（`/api/oa/sign-forms`）
 

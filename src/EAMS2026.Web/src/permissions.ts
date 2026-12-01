@@ -42,6 +42,10 @@ export const PERM = {
   'erp_dispatch:over': 'erp_dispatch:over',
   'erp_dispatch:report': 'erp_dispatch:report',
   'erp_dispatch:operator': 'erp_dispatch:operator',
+  'erp_eai': 'erp_eai',
+  'erp_eai:query': 'erp_eai:query',
+  'erp_eai:import': 'erp_eai:import',
+  'erp_eai:config': 'erp_eai:config',
   'erp_tax': 'erp_tax',
   'erp_tax:import': 'erp_tax:import',
   'erp_tax:query': 'erp_tax:query',
@@ -63,6 +67,10 @@ export const PERM = {
   'oa-signform:print-templates': 'oa-signform:print-templates',
   'oa-signform:settings': 'oa-signform:settings',
   'oa-signform:contact': 'oa-signform:contact',
+
+  // ===== 通知/告警（【通知模块独立分割标志】权限码独立成组） =====
+  'notify:route:view': 'notify:route:view',
+  'notify:route:manage': 'notify:route:manage',
 
   // ===== 基础框架 =====
   'system-config': 'system-config',

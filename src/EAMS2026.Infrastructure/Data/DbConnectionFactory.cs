@@ -4,7 +4,7 @@ using System.Data;
 
 namespace EAMS2026.Infrastructure.Data;
 
-public class DateOnlyTypeHandler : SqlMapper.TypeHandler<DateOnly>
+public sealed class DateOnlyTypeHandler : SqlMapper.TypeHandler<DateOnly>
 {
     public override DateOnly Parse(object value)
     {
@@ -19,7 +19,7 @@ public class DateOnlyTypeHandler : SqlMapper.TypeHandler<DateOnly>
     }
 }
 
-public class TimeOnlyToTimeSpanHandler : SqlMapper.TypeHandler<TimeSpan>
+public sealed class TimeOnlyToTimeSpanHandler : SqlMapper.TypeHandler<TimeSpan>
 {
     public override TimeSpan Parse(object value)
     {
@@ -35,7 +35,7 @@ public class TimeOnlyToTimeSpanHandler : SqlMapper.TypeHandler<TimeSpan>
     }
 }
 
-public class DateOnlyToDateTimeHandler : SqlMapper.TypeHandler<DateTime>
+public sealed class DateOnlyToDateTimeHandler : SqlMapper.TypeHandler<DateTime>
 {
     public override DateTime Parse(object value)
     {
@@ -51,7 +51,7 @@ public class DateOnlyToDateTimeHandler : SqlMapper.TypeHandler<DateTime>
     }
 }
 
-public class DbConnectionFactory
+public sealed class DbConnectionFactory
 {
     private readonly string _connectionString;
 

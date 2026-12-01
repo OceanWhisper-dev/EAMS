@@ -9,6 +9,7 @@ using EAMS2026.Domain.Interfaces.Repositories.System;
 using EAMS2026.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Collections.Frozen;
 using System.Data;
 using System.Text.Json;
 
@@ -35,20 +36,21 @@ public class ImportExportController : BaseController
     private readonly IUserRepository _userRepository;
 
     /// <summary>导入/导出模块 → 所需权限码映射（S1 安全加固：任意登录用户不再可导入导出任意模块）</summary>
-    private static readonly Dictionary<string, string> ModulePermissionMap = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["department"] = "department",
-        ["employee"] = "employee",
-        ["user"] = "user",
-        ["role"] = "role",
-        ["permission"] = "permission",
-        ["day-type"] = "attendance",
-        ["scheme-class"] = "attendance",
-        ["plan-time"] = "attendance",
-        ["holiday"] = "attendance",
-        ["fee-calculator"] = "attendance",
-        ["employee-class-ref"] = "attendance"
-    };
+    private static readonly FrozenDictionary<string, string> ModulePermissionMap =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["department"] = "department",
+            ["employee"] = "employee",
+            ["user"] = "user",
+            ["role"] = "role",
+            ["permission"] = "permission",
+            ["day-type"] = "attendance",
+            ["scheme-class"] = "attendance",
+            ["plan-time"] = "attendance",
+            ["holiday"] = "attendance",
+            ["fee-calculator"] = "attendance",
+            ["employee-class-ref"] = "attendance"
+        }.ToFrozenDictionary();
 
     public ImportExportController(
         ExcelService excelService,
@@ -89,7 +91,7 @@ public class ImportExportController : BaseController
         byte[] excelBytes;
         string fileName;
 
-        switch (module.ToLower())
+        switch (module.ToLowerInvariant())
         {
             case "department":
                 {
@@ -286,7 +288,7 @@ public class ImportExportController : BaseController
         string[] columns;
         string fileName;
 
-        switch (module.ToLower())
+        switch (module.ToLowerInvariant())
         {
             case "department":
                 columns = ["部门名称", "部门编码", "上级部门ID", "排序", "状态"];
@@ -369,7 +371,7 @@ public class ImportExportController : BaseController
 
         var dataTable = _excelService.ReadExcel(fileBytes);
 
-        switch (module.ToLower())
+        switch (module.ToLowerInvariant())
         {
             case "department":
                 return await ImportDepartments(dataTable, overwrite);
@@ -914,7 +916,7 @@ public class ImportExportController : BaseController
             try
             {
                 var row = table.Rows[i];
-                switch (module.ToLower())
+                switch (module.ToLowerInvariant())
                 {
                     case "day-type":
                         {

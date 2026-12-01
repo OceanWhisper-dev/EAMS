@@ -92,6 +92,32 @@ public partial class ErpConnectionFactory
     /// <summary>获取指定年份的数据库名</summary>
     public string GetDatabaseName(int year) => $"UFDATA_{_accountSet}_{year}";
 
+    /// <summary>
+    /// 创建同服务器 U8 元数据库连接（UFMeta_{账套}，EAI 模块读单据目录/字段映射用）。
+    /// 平台路径与 CreateConnection(year) 一致：Windows=SqlClient，Linux=ODBC/FreeTDS；
+    /// 凭据复用 erp_settings_datasource 的 ERP 连接串，仅替换库名（凭据零新增）。
+    /// </summary>
+    public IDbConnection CreateMetaConnection(string accountSet)
+    {
+        var database = $"UFMeta_{accountSet}";
+        var connStr = GetConnectionString();
+
+        if (_useOdbc)
+        {
+            var odbcStr = ConvertToOdbcConnectionString(connStr, _odbcDriverName);
+            odbcStr = SetDatabaseInOdbcString(odbcStr, database);
+            return new OdbcCompatibleConnection(new OdbcConnection(odbcStr));
+        }
+        else
+        {
+            var builder = new global::System.Data.SqlClient.SqlConnectionStringBuilder(connStr)
+            {
+                InitialCatalog = database
+            };
+            return new global::System.Data.SqlClient.SqlConnection(builder.ConnectionString);
+        }
+    }
+
     // ==================== Linux ODBC 连接创建 ====================
 
     /// <summary>

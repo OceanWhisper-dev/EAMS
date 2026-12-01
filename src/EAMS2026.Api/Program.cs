@@ -177,6 +177,13 @@ builder.Services.AddHttpContextAccessor();
     builder.Services.AddApplication();
     builder.Services.AddInfrastructure(builder.Configuration);
 
+// P4：订阅 EAMS.Notifier 事件流，经 NotifyHub 广播页面内提醒（NotifierClient:Enabled=false 时关闭）
+// 注意：必须在 builder.Build() 之前注册（Build 后服务集合只读，AddHostedService 会抛 InvalidOperationException）
+// P1-2 修复：绑定 NotifierClient 配置节——缺失时 IOptions 恒为默认实例（Enabled=false），生产配置形同虚设
+builder.Services.Configure<EAMS2026.Api.BackgroundServices.NotifierClientOptions>(
+    builder.Configuration.GetSection(EAMS2026.Api.BackgroundServices.NotifierClientOptions.SectionName));
+builder.Services.AddHostedService<EAMS2026.Api.BackgroundServices.NotifierClientService>();
+
 var app = builder.Build();
 
 app.UseMiddleware<ExceptionMiddleware>();
@@ -198,5 +205,6 @@ app.UseMiddleware<OperationLogMiddleware>();
 app.MapControllers();
 
 app.MapHub<EAMS2026.Api.Hubs.ImportHub>("/hubs/import");
+app.MapHub<EAMS2026.Api.Hubs.NotifyHub>("/hubs/notify");
 
 app.Run();

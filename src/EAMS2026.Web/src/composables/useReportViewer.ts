@@ -71,6 +71,49 @@ function todayRange(): Date[] {
   ]
 }
 
+/**
+ * 修复「当天至当天查无数据」：日期精度选择器（el-date-picker type=daterange）
+ * 点选发出的 Date 时间部分为 00:00:00，若原样发往后端，
+ * `senddate BETWEEN 当日00:00 AND 当日00:00` 只能命中恰好落在午夜的数据行。
+ * 此处在发送前归一化：结束值恰为 00:00:00（日期精度）时扩展为当日 23:59:59。
+ * 对非日期字段（如多选 in 的编码数组）安全：元素不是可解析日期时原样返回。
+ */
+function extendRangeEndOfDay(v: unknown): unknown {
+  if (!Array.isArray(v) || v.length < 2) return v
+  const end = v[1]
+  if (end === null || end === undefined || end === '') return v
+  const d = end instanceof Date ? end : new Date(String(end))
+  if (isNaN(d.getTime())) return v
+  if (d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0 && d.getMilliseconds() === 0) {
+    return [v[0], new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59)]
+  }
+  return v
+}
+
+/**
+ * 修复「today 动态默认值被跨天旧缓存抢占」：defaultValue='today' 的语义是"当日"，
+ * 但 sessionStorage 缓存优先恢复会把昨天/前天的范围一直复用（标签页跨天未关时最明显）。
+ * 判断缓存值是否跨天过期：取首元素（数组）或自身（单值）的日期部分与今天比对。
+ * 同日缓存保留（保住用户当天手动改过的范围，切 Tab 回来不丢）。
+ */
+function isStaleTodayValue(v: unknown): boolean {
+  if (v === null || v === undefined || v === '') return false
+  const first = Array.isArray(v) ? v[0] : v
+  if (first === null || first === undefined || first === '') return false
+  let ymd: string
+  if (first instanceof Date) {
+    if (isNaN(first.getTime())) return false
+    ymd = `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}-${String(first.getDate()).padStart(2, '0')}`
+  } else {
+    const m = String(first).match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
+    if (!m) return false
+    ymd = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+  }
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  return ymd !== today
+}
+
 /** 分组报表取数上限（分组小计需组内行连续且尽量取全，覆盖单日典型数据量） */
 const GROUP_REPORT_PAGE_SIZE = 500
 
@@ -409,14 +452,29 @@ export function useReportViewer() {
     await fetchPage(1, size)
   }
 
+  /**
+   * 收集查询参数（查询/分页/透视/导出统一入口）：
+   * 过滤空值 + 对日期范围字段做精度归一化（见 extendRangeEndOfDay 注释）。
+   */
+  function buildParams(): Record<string, unknown> {
+    const params: Record<string, unknown> = {}
+    const dateFields = new Set(
+      (report.value?.filters || [])
+        .filter(f => f.controlType === 'date' || f.controlType === 'daterange')
+        .map(f => f.fieldName)
+    )
+    Object.entries(filterValues.value).forEach(([k, v]) => {
+      if (v === null || v === undefined || v === '') return
+      params[k] = dateFields.has(k) ? extendRangeEndOfDay(v) : v
+    })
+    return params
+  }
+
   async function fetchPage(page: number, size: number) {
     if (!report.value) return
     loading.value = true
     try {
-      const params: Record<string, unknown> = {}
-      Object.entries(filterValues.value).forEach(([k, v]) => {
-        if (v !== null && v !== undefined && v !== '') params[k] = v
-      })
+      const params = buildParams()
       const req: any = {
         params,
         sort: currentSort.value.length ? currentSort.value : undefined
@@ -591,8 +649,12 @@ export function useReportViewer() {
           // 业务员（非主管）强制使用自己的编码
           defaults[f.fieldName] = currentSalesperson.value?.salespersonCode
         } else if ((f.controlType === 'daterange' || f.controlType === 'date') && f.defaultValue === 'today') {
-          // 动态默认值 today：缓存优先，否则解析为当日 00:00~23:59:59
-          defaults[f.fieldName] = cachedParams[f.fieldName] ?? todayRange()
+          // 动态默认值 today：跨天重锚定——缓存值不是今天则丢弃缓存重新取当日
+          // （同日缓存保留，保住用户当天手动改过的范围，见 isStaleTodayValue 注释）
+          const cachedVal = cachedParams[f.fieldName]
+          defaults[f.fieldName] = cachedVal != null && cachedVal !== '' && isStaleTodayValue(cachedVal)
+            ? todayRange()
+            : (cachedVal ?? todayRange())
         } else {
           defaults[f.fieldName] = cachedParams[f.fieldName] ?? f.defaultValue ?? undefined
         }
@@ -634,10 +696,7 @@ export function useReportViewer() {
     if (!report.value) return
     pivotLoading.value = true
     try {
-      const params: Record<string, unknown> = {}
-      Object.entries(filterValues.value).forEach(([k, v]) => {
-        if (v !== null && v !== undefined && v !== '') params[k] = v
-      })
+      const params = buildParams()
       const res = await reportApi.executeReport(report.value.id, {
         params,
         sort: currentSort.value.length ? currentSort.value : undefined
@@ -657,10 +716,7 @@ export function useReportViewer() {
     totalLoadTime.value = 0
     const startTime = Date.now()
     try {
-      const params: Record<string, unknown> = {}
-      Object.entries(filterValues.value).forEach(([k, v]) => {
-        if (v !== null && v !== undefined && v !== '') params[k] = v
-      })
+      const params = buildParams()
       const req: any = {
         params,
         sort: currentSort.value.length ? currentSort.value : undefined
@@ -718,11 +774,8 @@ export function useReportViewer() {
   async function handleExport(format: string) {
     if (!report.value) return
     try {
-      // 过滤空值参数，与查询时保持一致
-      const params: Record<string, unknown> = {}
-      Object.entries(filterValues.value).forEach(([k, v]) => {
-        if (v !== null && v !== undefined && v !== '') params[k] = v
-      })
+      // 过滤空值参数 + 日期范围精度归一化，与查询时保持一致
+      const params = buildParams()
       // 导出接口返回 Blob 响应，需 as any 适配（responseType: 'blob' 场景），暂不处理
       const blob: Blob = await reportApi.exportReport(report.value.id, format, params) as any
       // 创建下载链接

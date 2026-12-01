@@ -268,19 +268,19 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
         }, "GetDispatchCode", null);
     }
 
-    public async Task<bool> UpdateOrderCustomerAsync(int soid, string newCusCode, string newCusName)
+    public async Task<bool> UpdateOrderCustomerAsync(int soid, string newCusCode, string newCusName, string modifier)
     {
         return await SafeErpQueryAsync<bool>(async conn =>
         {
-            var sql = @"UPDATE SO_SOMain SET cCusCode = @NewCusCode, cCusName = @NewCusName
+            var sql = @"UPDATE SO_SOMain SET cCusCode = @NewCusCode, cCusName = @NewCusName, cmodifier = @Modifier
                         WHERE id = @Soid";
-            var rows = await conn.ExecuteAsync(sql, new { NewCusCode = newCusCode, NewCusName = newCusName, Soid = soid });
+            var rows = await conn.ExecuteAsync(sql, new { NewCusCode = newCusCode, NewCusName = newCusName, Modifier = modifier, Soid = soid });
             return rows > 0;
         }, "UpdateOrderCustomer", false);
     }
 
     public async Task<(bool OrderSuccess, List<int> SkippedDispatchIds, List<int> FailedDispatchIds)>
-        UpdateOrderCustomerWithDispatchesAsync(int soid, string newCusCode, string newCusName, IEnumerable<int> dispatchIds)
+        UpdateOrderCustomerWithDispatchesAsync(int soid, string newCusCode, string newCusName, IEnumerable<int> dispatchIds, string modifier)
     {
         // B-R2 修复：订单 + 关联发货单客户修改放入同一个 U8 SQL Server 事务。
         // 原实现为订单与各发货单独立连接、独立提交（SafeErpQueryAsync 每次新建连接），
@@ -295,10 +295,10 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
             try
             {
                 // 1. 更新订单客户
-                var orderSql = @"UPDATE SO_SOMain SET cCusCode = @NewCusCode, cCusName = @NewCusName
+                var orderSql = @"UPDATE SO_SOMain SET cCusCode = @NewCusCode, cCusName = @NewCusName, cmodifier = @Modifier
                                  WHERE id = @Soid";
                 var orderRows = await conn.ExecuteAsync(orderSql,
-                    new { NewCusCode = newCusCode, NewCusName = newCusName, Soid = soid }, tx);
+                    new { NewCusCode = newCusCode, NewCusName = newCusName, Modifier = modifier, Soid = soid }, tx);
                 if (orderRows <= 0)
                 {
                     tx.Rollback();
@@ -319,10 +319,10 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
                         skipped.Add(dlid);
                         continue;
                     }
-                    var dispatchSql = @"UPDATE DispatchList SET cCusCode = @NewCusCode, cCusName = @NewCusName
+                    var dispatchSql = @"UPDATE DispatchList SET cCusCode = @NewCusCode, cCusName = @NewCusName, cmodifier = @Modifier
                                         WHERE dlid = @Dlid AND (cVerifier IS NULL OR cVerifier = '')";
                     var rows = await conn.ExecuteAsync(dispatchSql,
-                        new { NewCusCode = newCusCode, NewCusName = newCusName, Dlid = dlid }, tx);
+                        new { NewCusCode = newCusCode, NewCusName = newCusName, Modifier = modifier, Dlid = dlid }, tx);
                     if (rows <= 0)
                         failed.Add(dlid);
                 }
@@ -360,24 +360,24 @@ public class ErpVouchModifyRepository : IVouchModifyRepository
         }
     }
 
-    public async Task<bool> UpdateDispatchCustomerAsync(int dlid, string newCusCode, string newCusName)
+    public async Task<bool> UpdateDispatchCustomerAsync(int dlid, string newCusCode, string newCusName, string modifier)
     {
         return await SafeErpQueryAsync<bool>(async conn =>
         {
-            var sql = @"UPDATE DispatchList SET cCusCode = @NewCusCode, cCusName = @NewCusName
+            var sql = @"UPDATE DispatchList SET cCusCode = @NewCusCode, cCusName = @NewCusName, cmodifier = @Modifier
                         WHERE dlid = @Dlid AND (cVerifier IS NULL OR cVerifier = '')";
-            var rows = await conn.ExecuteAsync(sql, new { NewCusCode = newCusCode, NewCusName = newCusName, Dlid = dlid });
+            var rows = await conn.ExecuteAsync(sql, new { NewCusCode = newCusCode, NewCusName = newCusName, Modifier = modifier, Dlid = dlid });
             return rows > 0;
         }, "UpdateDispatchCustomer", false);
     }
 
-    public async Task<bool> UpdateDispatchDateAsync(int dlid, DateTime newDate)
+    public async Task<bool> UpdateDispatchDateAsync(int dlid, DateTime newDate, string modifier)
     {
         return await SafeErpQueryAsync<bool>(async conn =>
         {
-            var sql = @"UPDATE DispatchList SET dDate = @NewDate
+            var sql = @"UPDATE DispatchList SET dDate = @NewDate, cmodifier = @Modifier
                         WHERE dlid = @Dlid AND (cVerifier IS NULL OR cVerifier = '')";
-            var rows = await conn.ExecuteAsync(sql, new { NewDate = newDate, Dlid = dlid });
+            var rows = await conn.ExecuteAsync(sql, new { NewDate = newDate, Modifier = modifier, Dlid = dlid });
             return rows > 0;
         }, "UpdateDispatchDate", false);
     }

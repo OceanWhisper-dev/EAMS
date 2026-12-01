@@ -20,7 +20,7 @@
         <!-- 动态菜单：由 /api/permission/my-menu 返回，super_admin 显示全部，其他用户按权限过滤 -->
         <SidebarMenu :items="authStore.menus" />
       </el-menu>
-      <div class="sidebar-version">v0.8.26290.08012</div>
+      <div class="sidebar-version">v0.9.26325.002</div>
     </el-aside>
     <el-container>
       <el-header class="header">
@@ -29,13 +29,18 @@
           <Expand v-else />
         </el-icon>
         <div class="header-right">
-          <el-dropdown trigger="click" @command="handleMsgCommand">
-            <el-badge :value="unreadCount" :hidden="unreadCount === 0" class="msg-badge">
+          <!-- 统一消息中心：点击图标直达；下拉为快捷入口（hover 展开） -->
+          <el-dropdown trigger="hover" @command="handleMsgCommand">
+            <el-badge :value="unreadCount" :hidden="unreadCount === 0" class="msg-badge" @click="router.push('/message-center')">
               <el-icon class="msg-bell" :size="20"><Message /></el-icon>
             </el-badge>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="inbox">
+                <el-dropdown-item command="center">
+                  <el-icon><ChatDotRound /></el-icon>
+                  消息中心
+                </el-dropdown-item>
+                <el-dropdown-item command="inbox" divided>
                   <el-badge :value="unreadCount" :hidden="unreadCount === 0" style="margin-right: 8px;">
                     <el-icon><Message /></el-icon>
                   </el-badge>
@@ -87,7 +92,7 @@ import { useTabsStore } from '@/stores/tabs'
 import TabBar from '@/components/TabBar.vue'
 import SidebarMenu from '@/components/SidebarMenu.vue'
 import { messageApi } from '@/api/system'
-import { Fold, Expand, ArrowDown, Odometer, Message, Promotion, Edit, Avatar } from '@element-plus/icons-vue'
+import { Fold, Expand, ArrowDown, Odometer, Message, Promotion, Edit, Avatar, ChatDotRound } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -127,7 +132,8 @@ async function fetchUnreadCount() {
 }
 
 function handleMsgCommand(command: string) {
-  if (command === 'inbox') router.push('/message/inbox')
+  if (command === 'center') router.push('/message-center')
+  else if (command === 'inbox') router.push('/message/inbox')
   else if (command === 'sent') router.push('/message/sent')
   else if (command === 'compose') router.push('/message/compose')
 }

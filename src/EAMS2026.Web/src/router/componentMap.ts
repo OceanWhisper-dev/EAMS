@@ -39,6 +39,32 @@ export const componentMap: Record<string, ComponentEntry> = {
     title: '仪表盘'
     // 仪表盘所有登录用户可见，无需权限码
   },
+  '/phone/call': {
+    name: 'PhoneCall',
+    component: () => import('@/views/phone/CallInfo.vue'),
+    title: '来电信息'
+    // 来电弹窗点击直达（Windows 客户端），登录即可访问，无需权限码
+  },
+  // 统一消息中心（Tab1 系统通知 + Tab2 站内消息；展示层整合，零新增后端接口）
+  '/message-center': {
+    name: 'MessageCenter',
+    component: () => import('@/views/message/MessageCenter.vue'),
+    title: '消息中心'
+    // 登录即可见菜单；系统通知数据内容由数据权限逐用户过滤
+  },
+  // 通知路由配置（【通知模块独立分割标志】views/notify/ 与 api/notifyAdmin.ts 随模块整体迁移）
+  '/notify/routes': {
+    name: 'NotifyRouteAdmin',
+    component: () => import('@/views/notify/RouteAdmin.vue'),
+    title: '通知路由配置',
+    permission: PERM['notify:route:view']
+  },
+  // 通知列表（登录即可见菜单；数据内容由数据权限逐用户过滤：本人/管辖范围）
+  '/notify/events': {
+    name: 'NotifyEventLog',
+    component: () => import('@/views/notify/EventLog.vue'),
+    title: '通知列表'
+  },
   '/system/department': {
     name: 'Department',
     component: () => import('@/views/system/Department.vue'),
@@ -277,6 +303,13 @@ export const componentMap: Record<string, ComponentEntry> = {
     title: '送货人字典',
     permission: PERM['erp_dispatch:operator']
   },
+  // EAI 数据交换（Web 化迁移自 EAIExchange_0.3）
+  '/erp/eai-exchange': {
+    name: 'ErpEaiExchange',
+    component: () => import('@/views/erp/eaiExchange/EaiExchange.vue'),
+    title: 'EAI数据交换',
+    permission: PERM['erp_eai']
+  },
   // ERP 设置
   '/erp/settings/datasources': {
     name: 'ErpSettingsDatasources',
@@ -358,7 +391,19 @@ export const HIDDEN_ROUTE_PATHS = [
   '/oa/sign-forms/create',
   '/oa/sign-forms/:id/edit',
   '/oa/sign-forms/:id',
-  '/oa/sign-templates/designer/:templateCode?'
+  '/oa/sign-templates/designer/:templateCode?',
+  // 税票批量开票：入口在「未开票发货单」页按钮（模板管理/基础数据），权限为按钮级
+  // （type=button 无 path），不进 my-menu，路由必须注册（与消息模块同类历史缺陷：
+  // 菜单行缺失 → 路由未安装 → 点击跳空白页）
+  '/erp/tax-template',
+  '/erp/tax-base-data',
+  // 消息模块：入口在顶栏下拉（收件箱/已发送/写消息），不进侧边栏菜单，
+  // 但必须注册路由（历史缺陷：菜单行缺失导致路由未安装，点击下拉跳空白页）
+  '/message/inbox',
+  '/message/sent',
+  '/message/compose',
+  // 通知列表旧路径：菜单已改指 /message-center，保留路由兼容旧链接（EventLog 独立页）
+  '/notify/events'
 ]
 
 /** 与登录态绑定、无需权限码的固定页，始终静态注册（不参与动态安装） */

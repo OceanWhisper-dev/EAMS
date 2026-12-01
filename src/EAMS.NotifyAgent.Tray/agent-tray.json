@@ -1,0 +1,6 @@
+{
+  // 托盘进程配置（与服务进程 Agent:PipeName 保持一致）
+  "pipeName": "EAMS.NotifyAgent.Tray",
+  // EAMS Web 基地址（点击弹窗跳转用，生产为 Nginx 地址）
+  "eamsBaseUrl": "http://192.168.101.32/"
+}

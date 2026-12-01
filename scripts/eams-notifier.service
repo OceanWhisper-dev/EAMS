@@ -1,0 +1,20 @@
+# EAMS.Notifier systemd 单元（lxc131，首次部署复制到 /etc/systemd/system/ 后 daemon-reload）
+# 设计文档: docs/01-developer/16-notify-framework-design.md 第 9 节
+[Unit]
+Description=EAMS Notifier (通知/告警中间件: 来电TCP + U8轮询 + WebSocket推送)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+WorkingDirectory=/var/www/eams/notifier
+ExecStart=/usr/bin/dotnet /var/www/eams/notifier/EAMS.Notifier.dll
+EnvironmentFile=/etc/eams-notifier.env
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+SyslogIdentifier=eams-notifier
+User=www-data
+
+[Install]
+WantedBy=multi-user.target

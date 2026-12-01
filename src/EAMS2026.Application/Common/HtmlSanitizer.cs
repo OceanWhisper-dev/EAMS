@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -10,7 +11,7 @@ namespace EAMS2026.Application.Common;
 /// style 属性按 CSS 属性白名单清洗。
 /// 使用位置：签呈 contentData.reasonDesc 保存入库前、打印渲染替换值。
 /// </summary>
-public static class HtmlSanitizer
+public static partial class HtmlSanitizer
 {
     private static readonly HashSet<string> AllowedTags = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -21,25 +22,29 @@ public static class HtmlSanitizer
         "img", "a", "font", "sub", "sup", "code", "pre", "small", "big"
     };
 
-    private static readonly Dictionary<string, HashSet<string>> AllowedAttrs = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["a"]     = new(StringComparer.OrdinalIgnoreCase) { "href", "title", "target", "rel" },
-        ["img"]   = new(StringComparer.OrdinalIgnoreCase) { "src", "alt", "width", "height", "title" },
-        ["td"]    = new(StringComparer.OrdinalIgnoreCase) { "colspan", "rowspan", "width", "align" },
-        ["th"]    = new(StringComparer.OrdinalIgnoreCase) { "colspan", "rowspan", "width", "align" },
-        ["table"] = new(StringComparer.OrdinalIgnoreCase) { "width", "border", "align", "cellspacing", "cellpadding" },
-        ["font"]  = new(StringComparer.OrdinalIgnoreCase) { "color", "size", "face" },
-        ["ol"]    = new(StringComparer.OrdinalIgnoreCase) { "start", "type" },
-        ["li"]    = new(StringComparer.OrdinalIgnoreCase) { "value" }
-    };
+    private static readonly FrozenDictionary<string, HashSet<string>> AllowedAttrs =
+        new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["a"]     = new(StringComparer.OrdinalIgnoreCase) { "href", "title", "target", "rel" },
+            ["img"]   = new(StringComparer.OrdinalIgnoreCase) { "src", "alt", "width", "height", "title" },
+            ["td"]    = new(StringComparer.OrdinalIgnoreCase) { "colspan", "rowspan", "width", "align" },
+            ["th"]    = new(StringComparer.OrdinalIgnoreCase) { "colspan", "rowspan", "width", "align" },
+            ["table"] = new(StringComparer.OrdinalIgnoreCase) { "width", "border", "align", "cellspacing", "cellpadding" },
+            ["font"]  = new(StringComparer.OrdinalIgnoreCase) { "color", "size", "face" },
+            ["ol"]    = new(StringComparer.OrdinalIgnoreCase) { "start", "type" },
+            ["li"]    = new(StringComparer.OrdinalIgnoreCase) { "value" }
+        }.ToFrozenDictionary();
 
     private static readonly HashSet<string> ForbiddenCssProps = new(StringComparer.OrdinalIgnoreCase)
     {
         "position", "behavior", "-moz-binding", "expression", "background-image", "content", "float"
     };
 
-    private static readonly Regex TagStartRegex = new(@"^([a-zA-Z][a-zA-Z0-9-]*)", RegexOptions.Compiled);
-    private static readonly Regex AttrRegex = new(@"([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*(?:=\s*(""[^""]*""|'[^']*'|[^\s""'>]+))?", RegexOptions.Compiled);
+    [GeneratedRegex(@"^([a-zA-Z][a-zA-Z0-9-]*)")]
+    private static partial Regex TagStartRegex();
+
+    [GeneratedRegex(@"([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*(?:=\s*(""[^""]*""|'[^']*'|[^\s""'>]+))?")]
+    private static partial Regex AttrRegex();
     private static readonly Regex EventAttrRegex = new(@"^on[a-z]", RegexOptions.IgnoreCase);
 
     /// <summary>净化 HTML：返回仅含白名单标签/属性、无事件属性、无危险协议的字符串</summary>
@@ -76,7 +81,7 @@ public static class HtmlSanitizer
 
                 bool isClosing = tagPart[0] == '/';
                 string namePart = isClosing ? tagPart.TrimStart('/').TrimStart() : tagPart;
-                var m = TagStartRegex.Match(namePart);
+                var m = TagStartRegex().Match(namePart);
                 if (!m.Success)
                 {
                     sb.Append("&lt;");
@@ -103,7 +108,7 @@ public static class HtmlSanitizer
                 string attrsPart = namePart[m.Length..];
                 var cleanAttrs = new StringBuilder();
 
-                foreach (Match am in AttrRegex.Matches(attrsPart))
+                foreach (Match am in AttrRegex().Matches(attrsPart))
                 {
                     string attrName = am.Groups[1].Value;
                     if (EventAttrRegex.IsMatch(attrName)) continue;

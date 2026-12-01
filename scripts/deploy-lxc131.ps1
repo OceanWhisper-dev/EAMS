@@ -4,7 +4,7 @@
 .DESCRIPTION
     Backup current API -> deploy new version -> restart service -> verify.
 .PARAMETER PublishDir
-    Publish directory, default publish/v0.8.26290.08012
+    Publish directory, default publish/v0.9.26290.001
 .PARAMETER Host
     Target server IP, default 192.168.101.31
 .PARAMETER ApiPath
@@ -19,13 +19,13 @@
     Auto-accept host keys
 .EXAMPLE
     .\scripts\deploy-lxc131.ps1
-    .\scripts\deploy-lxc131.ps1 -PublishDir "publish/v0.8.26290.08012"
+    .\scripts\deploy-lxc131.ps1 -PublishDir "publish/v0.9.26290.001"
 .NOTES
     Requires PuTTY (plink.exe + pscp.exe), auto-download if missing.
 #>
 
 param(
-    [string]$PublishDir = "D:\Codes\Projects\eams2026\publish\v0.8.26290.08012",
+    [string]$PublishDir = "D:\Codes\Projects\eams2026\publish\v0.9.26290.001",
     [string]$Hostname = "192.168.101.31",
     [string]$ApiPath = "/var/www/eams/api",
     [string]$ServiceName = "eams-api",
@@ -66,7 +66,7 @@ function Get-SshPassword {
     return $cred.GetNetworkCredential().Password
 }
 
-# Auto-detect latest publish directory
+# 自动检测最新的发布目录
 if (-not $PSBoundParameters.ContainsKey('PublishDir')) {
     $publishRoot = Join-Path (Split-Path $PSScriptRoot -Parent) "publish"
     if (Test-Path $publishRoot) {

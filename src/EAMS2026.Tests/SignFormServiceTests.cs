@@ -250,10 +250,12 @@ public class SignFormServiceTests
     public async Task QueryListAsync_DEPARTMENT档_按部门员工姓名过滤()
     {
         _dpContext.Setup(c => c.ResolveAsync(1, "signform")).ReturnsAsync(Result(DataScope.DEPARTMENT, deptIds: new[] { 6L }));
-        _employeeRepo.Setup(r => r.GetByDepartmentIdAsync(6)).ReturnsAsync(new[]
+        // 实现采用 C1 修复口径：一次 GetAllAsync 后内存按部门过滤（替代逐部门 GetByDepartmentIdAsync）
+        _employeeRepo.Setup(r => r.GetAllAsync()).ReturnsAsync(new[]
         {
-            new Employee { Id = 5, Name = "张三" },
-            new Employee { Id = 6, Name = "李四" }
+            new Employee { Id = 5, Name = "张三", DepartmentId = 6 },
+            new Employee { Id = 6, Name = "李四", DepartmentId = 6 },
+            new Employee { Id = 7, Name = "王五", DepartmentId = 9 }
         });
         var getCaptured = CaptureAttenderNames();
 

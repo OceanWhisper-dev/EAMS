@@ -125,16 +125,21 @@ public class OaPrintService : IOaPrintService
 
     private string RenderHtml(string template, Domain.Entities.Oa.SignForm form, string defaultAddress = "", string defaultFax = "", string defaultTel = "")
     {
+        // C4 修复（存储型 XSS）：模板 HTML 本身由管理员维护（oa-signform:template 权限收口），
+        // 但注入的用户可控值须先做 HTML 转义再 Replace。唯一例外是 reasonDesc（富文本，
+        // 已按白名单净化，见下方 2b）。√/空格等字面替换值不经过转义。
+        string Enc(string? s) => global::System.Text.Encodings.Web.HtmlEncoder.Default.Encode(s ?? "");
+
         var html = template;
 
         // ========== 1. 固定实体字段（ContentData 不存在这些字段） ==========
-        html = html.Replace("{{formNo}}", form.FormNo);
-        html = html.Replace("{{title}}", form.Title);
-        html = html.Replace("{{proposerName}}", form.ProposerName);
-        html = html.Replace("{{companyCode}}", form.CompanyCode);
-        html = html.Replace("{{createdAt}}", form.CreatedAt.ToString("yyyy-MM-dd"));
-        html = html.Replace("{{printDate}}", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
-        html = html.Replace("{{printYear}}", DateTime.Now.Year.ToString());
+        html = html.Replace("{{formNo}}", Enc(form.FormNo));
+        html = html.Replace("{{title}}", Enc(form.Title));
+        html = html.Replace("{{proposerName}}", Enc(form.ProposerName));
+        html = html.Replace("{{companyCode}}", Enc(form.CompanyCode));
+        html = html.Replace("{{createdAt}}", Enc(form.CreatedAt.ToString("yyyy-MM-dd")));
+        html = html.Replace("{{printDate}}", Enc(DateTime.Now.ToString("yyyy-MM-dd HH:mm")));
+        html = html.Replace("{{printYear}}", Enc(DateTime.Now.Year.ToString()));
 
         // ========== 2. ContentData JSON 替换 ==========
         global::System.Text.Json.JsonElement contentData = default;
@@ -153,12 +158,13 @@ public class OaPrintService : IOaPrintService
                 var val = prop.Value.ValueKind == global::System.Text.Json.JsonValueKind.String
                     ? prop.Value.GetString() ?? ""
                     : prop.Value.ToString();
-                html = html.Replace("{{" + prop.Name + "}}", val);
+                html = html.Replace("{{" + prop.Name + "}}", Enc(val));
             }
 
             // 2b. 兼容 reasonType / reasonDesc（处理任意 JSON 值类型）
             if (contentData.TryGetProperty("reasonType", out var rt))
-                html = html.Replace("{{reasonType}}", rt.ValueKind == JsonValueKind.String ? rt.GetString() ?? "" : rt.ToString());
+                // 非字符串分支同样 Enc：对象/数组 ToString() 是原始 JSON 文本，未编码会形成存储型 XSS
+                html = html.Replace("{{reasonType}}", rt.ValueKind == JsonValueKind.String ? Enc(rt.GetString()) : Enc(rt.ToString()));
             if (contentData.TryGetProperty("reasonDesc", out var rd))
                 html = html.Replace("{{reasonDesc}}",
                     // 存储型 XSS 防护：打印渲染富文本前按白名单净化
@@ -170,13 +176,13 @@ public class OaPrintService : IOaPrintService
         }
 
         // ========== 3. 实体字段覆盖（仅在非空时覆盖 ContentData 中的值） ==========
-        if (!string.IsNullOrEmpty(form.Receiver)) html = html.Replace("{{receiver}}", form.Receiver);
-        if (!string.IsNullOrEmpty(form.Attender)) html = html.Replace("{{attender}}", form.Attender);
-        if (!string.IsNullOrEmpty(form.CcList)) html = html.Replace("{{ccList}}", form.CcList);
-        if (!string.IsNullOrEmpty(form.CustomerInfo)) html = html.Replace("{{customerInfo}}", form.CustomerInfo);
-        if (!string.IsNullOrEmpty(form.LimitOrderNo)) html = html.Replace("{{limitOrderNo}}", form.LimitOrderNo);
-        if (!string.IsNullOrEmpty(form.ShippingAddress)) html = html.Replace("{{shippingAddress}}", form.ShippingAddress);
-        if (!string.IsNullOrEmpty(form.FreightPayer)) html = html.Replace("{{freightPayer}}", form.FreightPayer);
+        if (!string.IsNullOrEmpty(form.Receiver)) html = html.Replace("{{receiver}}", Enc(form.Receiver));
+        if (!string.IsNullOrEmpty(form.Attender)) html = html.Replace("{{attender}}", Enc(form.Attender));
+        if (!string.IsNullOrEmpty(form.CcList)) html = html.Replace("{{ccList}}", Enc(form.CcList));
+        if (!string.IsNullOrEmpty(form.CustomerInfo)) html = html.Replace("{{customerInfo}}", Enc(form.CustomerInfo));
+        if (!string.IsNullOrEmpty(form.LimitOrderNo)) html = html.Replace("{{limitOrderNo}}", Enc(form.LimitOrderNo));
+        if (!string.IsNullOrEmpty(form.ShippingAddress)) html = html.Replace("{{shippingAddress}}", Enc(form.ShippingAddress));
+        if (!string.IsNullOrEmpty(form.FreightPayer)) html = html.Replace("{{freightPayer}}", Enc(form.FreightPayer));
 
         // ========== 4. 品牌延续 ==========
         try
@@ -186,8 +192,8 @@ public class OaPrintService : IOaPrintService
                 var bc = global::System.Text.Json.JsonSerializer.Deserialize<global::System.Text.Json.JsonElement>(form.BrandContinuation);
                 html = html.Replace("{{brandContYn}}", bc.TryGetProperty("isContinued", out var bci) && bci.GetBoolean() ? "√" : " ");
                 html = html.Replace("{{brandContNn}}", bc.TryGetProperty("isContinued", out var bci2) && bci2.GetBoolean() ? " " : "√");
-                html = html.Replace("{{brandLastDate}}", bc.TryGetProperty("lastPurchaseDate", out var bld) ? bld.GetString() ?? "" : "");
-                html = html.Replace("{{brandDiff}}", bc.TryGetProperty("difference", out var bd) ? bd.GetString() ?? "" : "");
+                html = html.Replace("{{brandLastDate}}", bc.TryGetProperty("lastPurchaseDate", out var bld) ? Enc(bld.GetString()) : "");
+                html = html.Replace("{{brandDiff}}", bc.TryGetProperty("difference", out var bd) ? Enc(bd.GetString()) : "");
             }
         }
         catch (Exception ex)
@@ -213,9 +219,9 @@ public class OaPrintService : IOaPrintService
         }
 
         // ========== 6. 系统配置回退（ContentData 中没有的字段用系统默认值） ==========
-        if (!string.IsNullOrEmpty(defaultAddress)) html = html.Replace("{{addText}}", defaultAddress);
-        if (!string.IsNullOrEmpty(defaultFax)) html = html.Replace("{{fax}}", defaultFax);
-        if (!string.IsNullOrEmpty(defaultTel)) html = html.Replace("{{tel}}", defaultTel);
+        if (!string.IsNullOrEmpty(defaultAddress)) html = html.Replace("{{addText}}", Enc(defaultAddress));
+        if (!string.IsNullOrEmpty(defaultFax)) html = html.Replace("{{fax}}", Enc(defaultFax));
+        if (!string.IsNullOrEmpty(defaultTel)) html = html.Replace("{{tel}}", Enc(defaultTel));
 
         // ========== 7. 清理所有未替换的 {{占位符}} ==========
         html = Regex.Replace(html, @"\{\{[^}]*\}\}", "");

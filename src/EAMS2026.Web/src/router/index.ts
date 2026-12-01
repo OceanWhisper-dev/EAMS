@@ -102,6 +102,11 @@ router.beforeEach(async (to, _from, next) => {
       next({ path: to.path, query: to.query, hash: to.hash, replace: true })
       return
     }
+    // 兜底：路由已安装后仍导航到未注册路径（如按钮跳转的页面漏加常驻安装列表）→ 回仪表盘，避免空白页
+    if (to.matched.length === 0) {
+      next('/dashboard')
+      return
+    }
     // R5 修复：页面级权限码校验（防止绕过菜单直接改 URL 进入无权限页面）
     const requiredPermission = to.meta.permission as string | undefined
     if (requiredPermission && !authStore.isAdmin && !authStore.hasPermission(requiredPermission)) {

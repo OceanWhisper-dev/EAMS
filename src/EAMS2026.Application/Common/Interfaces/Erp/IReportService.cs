@@ -89,6 +89,18 @@ public interface IReportService
     /// <summary>移除数据表视图共享目标</summary>
     Task<(bool Success, string Message)> RemoveTableViewShareAsync(long shareId, long? userId = null);
 
+    // ===== 视图所有权转移（仅管理员） =====
+    /// <summary>查询报表下全部保存视图（表格+透视，转移管理用）</summary>
+    Task<ReportAllViewsDto> GetAllViewsForTransferAsync(long reportId, long operatorId);
+    /// <summary>转移单个表格视图所有权（原所有者自动获得共享访问）</summary>
+    Task<(bool Success, string Message)> TransferTableViewAsync(long viewId, long targetUserId, long operatorId);
+    /// <summary>按报表批量转移表格视图所有权（来源用户 → 目标用户）</summary>
+    Task<(bool Success, string Message)> TransferTableViewsByReportAsync(long reportId, long fromUserId, long targetUserId, long operatorId);
+    /// <summary>转移单个透视表视图所有权（原所有者自动获得共享访问）</summary>
+    Task<(bool Success, string Message)> TransferPivotViewAsync(long pivotViewId, long targetUserId, long operatorId);
+    /// <summary>按报表批量转移透视表视图所有权（来源用户 → 目标用户）</summary>
+    Task<(bool Success, string Message)> TransferPivotViewsByReportAsync(long reportId, long fromUserId, long targetUserId, long operatorId);
+
     // ===== 报表配置导入导出 =====
     /// <summary>导出所有报表配置（JSON）</summary>
     Task<byte[]> ExportReportsConfigAsync(long userId);

@@ -3,6 +3,7 @@ using EAMS2026.Domain.DTOs.Erp;
 using EAMS2026.Domain.Interfaces.Repositories.System;
 using Microsoft.Extensions.Logging;
 using OfficeOpenXml;
+using System.Collections.Frozen;
 using System.Text.Json;
 
 namespace EAMS2026.Infrastructure.Services.Erp;
@@ -22,7 +23,7 @@ public class TaxBatchExcelService : ITaxBatchExcelService
     public const string ColumnMapConfigKey = "tax_base_data_column_map";
 
     /// <summary>默认列名映射（目标字段 → Excel 列名，对齐数电票官方导出列名）</summary>
-    public static readonly Dictionary<string, string> DefaultCustomerColumns = new(StringComparer.Ordinal)
+    public static readonly FrozenDictionary<string, string> DefaultCustomerColumns = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["CustomerName"] = "客户名称",
         ["TaxpayerId"] = "统一社会信用代码/纳税人识别号",
@@ -34,14 +35,14 @@ public class TaxBatchExcelService : ITaxBatchExcelService
         ["Email"] = "联系邮箱",
         ["IsDefaultAddress"] = "是否默认地址",
         ["CustomerCategoryName"] = "客户分类名称",
-    };
+    }.ToFrozenDictionary();
 
-    public static readonly Dictionary<string, string> DefaultGoodsColumns = new(StringComparer.Ordinal)
+    public static readonly FrozenDictionary<string, string> DefaultGoodsColumns = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["Cinvccode"] = "存货分类编码",
         ["Cinvcname"] = "存货分类名称",
         ["GoodsTaxCode"] = "税收分类编码",
-    };
+    }.ToFrozenDictionary();
 
     public TaxBatchExcelService(ILogger<TaxBatchExcelService> logger, ISysConfigRepository configRepo)
     {
