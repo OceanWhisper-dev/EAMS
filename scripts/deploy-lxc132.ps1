@@ -222,6 +222,17 @@ server {
         proxy_set_header X-Forwarded-Proto `$scheme;
     }
 
+    # PDF 工具箱（XCPDF）静态文件：由后端 UseStaticFiles 提供 wwwroot/tools/pdf-tool，
+    # 与开发环境 vite.config.ts 的 /tools 代理行为一致；缺失此段会回落到 index.html（Dashboard）
+    location /tools/ {
+        proxy_pass http://eams_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host `$host;
+        proxy_set_header X-Real-IP `$remote_addr;
+        proxy_set_header X-Forwarded-For `$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto `$scheme;
+    }
+
     location / {
         try_files `$uri `$uri/ /index.html;
     }

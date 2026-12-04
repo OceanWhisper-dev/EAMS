@@ -1,6 +1,6 @@
 # EAMS2026 文档版本对照表
 
-> 最后更新：2026-11-21
+> 最后更新：2026-12-04
 
 ---
 
@@ -26,14 +26,15 @@
 
 | 次版本 | 最后流水值 | 最后版本号 | 备注 |
 |--------|-----------|-----------|------|
-| 0.9 | 002 | v0.9.26325.002 | 当前次版本（EAIExchange + 签呈安全 + 通知加固） |
+| 0.9 | 003 | v0.9.26338.003 | 当前次版本（内嵌信创PDF工具箱 XCPDF 版本管理） |
 | 0.8 | 012 | — | 旧计数（08010 时期账目 + 当日两次修改，按 2026-10-17 核定） |
 
 ## 版本说明
 
 | 项目版本 | 发布日期 | 文档状态 | 主要变更 |
 |----------|---------|---------|---------|
-| **v0.9.26325.002** | 2026-11-21 | ✅ 当前版本 | 签呈安全专项：详情 IDOR 校验（GetDetailAsync 带 userId）、数据权限空集旁路封堵（哨兵 __NO_ATTENDER__）、签呈控制器模块级+审批按钮级策略、打印渲染 HTML 转义、附件上传白名单+下载 nosniff；通知模块生产加固：WebSocket 会话发送锁、多令牌+ListenHost 可配置（TLS 反代部署）、ack 归属校验、命名管道 ACL；P1 五项：本地备份 60 分钟超时（防 BackupLock 死锁）、操作日志带上限缓冲流（修 Content-Length 不一致）、NotifierClient 配置节绑定、自动核销 U8 回写失败补偿（删孤儿审计）、ODBC 内联日期 InvariantCulture；性能：23 个未密封叶子类 sealed、5 处 FrozenDictionary、4 处 GeneratedRegex、EAI 正则缓存、10 处 ToLower/ToUpper Invariant |
+| **v0.9.26338.003** | 2026-12-04 | ✅ 当前版本 | 内嵌信创PDF工具箱（XCPDF）版本管理：后端 UseStaticFiles 提供 wwwroot/tools/pdf-tool 单文件 HTML，PdfToolController（api/system/pdf-tool：manifest/check-latest/upgrade/upload/switch/delete，读=登录用户、管理=pdf-tool:manage 策略）；PdfToolService 官网 changelog 最新版检测 + 直取升级（nginx 按 Accept: application/octet-stream + 站内 Referer 分流，代码内注释防回归）+ 上传兜底通道，保留最近 3 版（current 永不删）；前端 PdfTool.vue 管理页（入口卡片 + 版本管理）+ vite.config.ts /tools 开发代理；deploy-lxc132.ps1 nginx 补 /tools/ 反代；新增权限码 pdf-tool / pdf-tool:manage（database/pdf_tool_menu.sql 幂等种子，owner=eams_user） |
+| **v0.9.26325.002** | 2026-11-21 | 📦 已归档 | 签呈安全专项：详情 IDOR 校验（GetDetailAsync 带 userId）、数据权限空集旁路封堵（哨兵 __NO_ATTENDER__）、签呈控制器模块级+审批按钮级策略、打印渲染 HTML 转义、附件上传白名单+下载 nosniff；通知模块生产加固：WebSocket 会话发送锁、多令牌+ListenHost 可配置（TLS 反代部署）、ack 归属校验、命名管道 ACL；P1 五项：本地备份 60 分钟超时（防 BackupLock 死锁）、操作日志带上限缓冲流（修 Content-Length 不一致）、NotifierClient 配置节绑定、自动核销 U8 回写失败补偿（删孤儿审计）、ODBC 内联日期 InvariantCulture；性能：23 个未密封叶子类 sealed、5 处 FrozenDictionary、4 处 GeneratedRegex、EAI 正则缓存、10 处 ToLower/ToUpper Invariant |
 | **v0.9.26290.001** | 2026-10-17 | 📦 已归档 | 新增 EAIExchange 模块（次版本 0.8→0.9）：U8 EAI 数据交换（查询/导入/日志，UFMeta 元数据驱动，PG 三表 eai_filter/eai_replace/eai_log，权限 erp_eai）；旧工具远程账套/VPN 机制停用不迁移；联调修复：请求 XML 声明 utf-16→utf-8（MemoryStream 序列化）、响应 charset 解码 + GB2312 编码提供器、替换规则空源值防崩 + 源值/目标值必填校验、导入面板 lazy 挂载带入丢失。基础功能测试通过，导入测试待月底。第四段规则修订为纯流水号、次版本变更归 001 重计 |
 | v0.8.26290.08012 | 2026-10-17 | 📦 已归档 | 前端路由半数据驱动改造：新增 componentMap 组件注册表（path→组件）与 dynamicRoutes 动态安装器（登录后按 my-menu 菜单树叶子安装 Layout 子路由、带参隐藏页随装、登出卸载防跨会话残留），守卫增加未安装时先装再重试；删除 4 个静态路由模块（system/attendance/erp/oa.routes.ts）；今后新增页面 = views 组件 + componentMap 映射 + DB 菜单行，路由文件不再改动 |
 | v0.8.26290.08011 | 2026-10-17 | 📦 已归档 | 权限显示层次修复：OA审批→签呈→签呈全部功能权限（6 个按钮归位 oa-signform:menu 容器，oa_data.sql M2 段）；侧边栏 ERP辅助→发货签回→发货签回/送货人字典 三级菜单（新增分组 erp_dispatch_group，dispatch_signback_data.sql）；附带生产修复 erp_dispatch_operator 序列授权（ALTER TABLE OWNER TO eamsuser） |
@@ -50,10 +51,10 @@
 
 | 项目 | 内容 |
 |------|------|
-| 项目版本 | `v0.9.26325.002` |
-| 文档版本 | `v0.9.26325.002`（同步更新） |
-| 构建日期 | 2026-11-21 |
-| 前端版本 | `v0.9.26325.002` |
+| 项目版本 | `v0.9.26338.003` |
+| 文档版本 | `v0.9.26338.003`（同步更新） |
+| 构建日期 | 2026-12-04 |
+| 前端版本 | `v0.9.26338.003` |
 
 > 流水号记录见上方「流水号记录（按次版本）」表——该表为唯一权威来源，每次修改版本号时回写。
 

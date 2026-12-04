@@ -59,6 +59,12 @@ export default defineConfig({
       '/sdzc': {
         target: 'http://localhost:5106',
         changeOrigin: true
+      },
+      // PDF 工具箱（XCPDF）静态文件：由后端 UseStaticFiles 提供 wwwroot/tools/pdf-tool，
+      // 开发环境代理到后端，与生产 Nginx 反代 /tools 的行为一致
+      '/tools': {
+        target: 'http://localhost:5106',
+        changeOrigin: true
       }
     }
   }

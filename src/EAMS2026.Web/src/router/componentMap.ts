@@ -32,6 +32,13 @@ export interface ComponentEntry {
 }
 
 export const componentMap: Record<string, ComponentEntry> = {
+  // PDF 工具箱（XCPDF 内嵌静态工具）：入口页含工具箱打开按钮 + 版本管理
+  '/system/pdf-tool': {
+    name: 'PdfTool',
+    component: () => import('@/views/system/PdfTool.vue'),
+    title: 'PDF 工具箱',
+    permission: PERM['pdf-tool']
+  },
   // ===== 基础框架（system.routes 原表） =====
   '/dashboard': {
     name: 'Dashboard',

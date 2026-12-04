@@ -7,6 +7,10 @@
 
 // ===== 考勤模块 =====
 export const PERM = {
+  // ===== PDF 工具箱 =====
+  'pdf-tool': 'pdf-tool',
+  'pdf-tool:manage': 'pdf-tool:manage',
+
   // 模块级
   attendance: 'attendance',
   // 按钮级

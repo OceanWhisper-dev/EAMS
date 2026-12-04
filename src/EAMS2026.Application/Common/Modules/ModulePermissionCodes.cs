@@ -61,6 +61,12 @@ public static class ModulePermissionCodes
         "notify:route:view", "notify:route:manage"
     };
 
+    /// <summary>PDF 工具箱（XCPDF 内嵌静态工具）：菜单级 + 管理级（升级/上传/切换/删除）</summary>
+    public static readonly string[] PdfTool =
+    {
+        "pdf-tool", "pdf-tool:manage"
+    };
+
     /// <summary>全部权限码（按模块汇总）</summary>
-    public static string[] All => System.Concat(Attendance).Concat(Erp).Concat(Oa).Concat(Notify).ToArray();
+    public static string[] All => System.Concat(Attendance).Concat(Erp).Concat(Oa).Concat(Notify).Concat(PdfTool).ToArray();
 }

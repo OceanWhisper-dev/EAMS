@@ -33,6 +33,7 @@ param(
     [string]$Type = "",
     [string]$Scope = "",
     [string]$Message = "",
+    [string]$Proxy = "http://127.0.0.1:10808",
     [switch]$NoPush
 )
 
@@ -45,6 +46,24 @@ function Write-Step { param([string]$Message, [string]$Status = "INFO")
     $colorMap = @{ INFO = "Cyan"; OK = "Green"; WARN = "Yellow"; ERROR = "Red"; HEADER = "Magenta" }
     $c = $colorMap[$Status]; if (-not $c) { $c = "White" }
     Write-Host ("[{0}] {1}" -f $Status, $Message) -ForegroundColor $c
+}
+
+# 未显式传 -Proxy（走默认 V2rayN 地址）时，推送 GitHub 前先探测代理可达性
+$proxyAutoDetect = -not $PSBoundParameters.ContainsKey('Proxy')
+
+function Test-ProxyAlive {
+    param([string]$ProxyUrl)
+    try {
+        $uri = [Uri]$ProxyUrl
+        $client = New-Object System.Net.Sockets.TcpClient
+        try {
+            return $client.ConnectAsync($uri.Host, $uri.Port).Wait(2000) -and $client.Connected
+        } finally {
+            $client.Close()
+        }
+    } catch {
+        return $false
+    }
 }
 
 # 类型颜色映射（用于菜单展示）
@@ -183,10 +202,25 @@ function Invoke-PushFlow {
     Write-Host ""
 
     # 逐个推送所有远程，失败的不中断，继续尝试其他远程
+    # GitHub 走 V2rayN 本地代理（$Proxy，仅本次命令生效，不污染全局配置）；gitcode 等国内远程直连
     $failedRemotes = @()
     foreach ($targetRemote in $targets) {
         Write-Step "正在推送到 $targetRemote ..." "INFO"
-        git push $targetRemote $currentBranch
+        $remoteUrl = (git remote get-url $targetRemote)
+        if ($Proxy -and $remoteUrl -match 'github\.com') {
+            if ($proxyAutoDetect -and -not (Test-ProxyAlive $Proxy)) {
+                Write-Step "代理（$Proxy）不可达，请检查 V2rayN 是否已开启" "ERROR"
+                $failedRemotes += $targetRemote
+                continue
+            }
+            # per-URL 代理（全局 .gitconfig 的 http.<url>.proxy）优先级高于 http.proxy，
+            # 必须显式覆盖，否则走全局残留的旧端口代理导致推送失败
+            git -c http.proxy=$Proxy -c https.proxy=$Proxy `
+                -c "http.https://github.com.proxy=$Proxy" -c "http.http://github.com.proxy=$Proxy" `
+                push $targetRemote $currentBranch
+        } else {
+            git push $targetRemote $currentBranch
+        }
         if ($LASTEXITCODE -eq 0) {
             Write-Step "推送成功 → $targetRemote" "OK"
         } else {

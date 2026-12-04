@@ -184,7 +184,18 @@ builder.Services.Configure<EAMS2026.Api.BackgroundServices.NotifierClientOptions
     builder.Configuration.GetSection(EAMS2026.Api.BackgroundServices.NotifierClientOptions.SectionName));
 builder.Services.AddHostedService<EAMS2026.Api.BackgroundServices.NotifierClientService>();
 
+// PDF 工具箱（XCPDF）版本管理：服务注册 + 官网直取 HttpClient + wwwroot 静态文件（工具箱 HTML）
+builder.Services.AddSingleton<EAMS2026.Api.Services.PdfTool.IPdfToolService,
+    EAMS2026.Api.Services.PdfTool.PdfToolService>();
+builder.Services.AddHttpClient("PdfToolFetch", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (EAMS2026 PdfToolUpdater)");
+});
+
 var app = builder.Build();
+
+app.UseStaticFiles(); // wwwroot：/tools/pdf-tool/*.html 由菜单以新标签页直开，无需登录态
 
 app.UseMiddleware<ExceptionMiddleware>();
 
